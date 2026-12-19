@@ -1,0 +1,81 @@
+# Aster12 Workshop 0.4.2
+
+Aster12 is an experimental x86-64 desktop OS with its **own kernel**. Workshop adds a native local HTML/CSS Reader with local-file links, Back and Reload, compact appearance settings, a native session lock, compiled utilities and a safer one-launcher-per-state workflow. No second kernel or compatibility VM is included. It is a QEMU developer preview, not a replacement for a production desktop or a physical-PC installer.
+
+[Project website](https://faizanloop.github.io/aster/) (after GitHub Pages deploys) · [Report an issue](https://github.com/faizanloop/aster/issues)
+
+See [the feature matrix](FEATURES.md) for tested capabilities and limits, and [the release checklist](RELEASING.md) before publishing.
+
+## Build and boot
+
+Use x86-64 Linux with GCC/G++, GNU binutils, GNU Make 4.3+, Rust, Python 3.12+, Pillow, DejaVu fonts, curl, QEMU x86-64 and OVMF. This archive only contains source. It contains no keys, firmware, third-party binaries, VM disks or generated build outputs.
+
+```sh
+bash tools/workshop.sh core
+python3 tools/run.py --media media/workshop-core --lite --state ./workshop-state
+```
+
+Add `--uefi --ovmf /usr/share/OVMF` to use the same virtual state under UEFI. On Windows with Python and QEMU installed, run `Run-Aster.cmd` with the same options and supply the actual Windows OVMF directory when using UEFI. The shim was not run on Windows in this release. Use `--live` to skip persistent disks and `--check` for a headless disposable boot check. Use new, local state directories, and back up existing beta disks before upgrading.
+
+F3 opens Code, F4 Terminal, F6 Monitor, and F12 the power menu. For example:
+
+```text
+app kit help
+app kit stats 24 12 36
+app kit base 255
+app kit words calm by default
+app kit gcd 84 30
+py print(19*23)
+app c Aster
+app cpp 5
+app rust 15
+```
+
+## Languages: what actually runs where
+
+| Capability | Native Aster profile |
+|---|---|
+| MicroPython | Included in the lean build |
+| C, C++, Rust SDK examples | Compiled on Linux for Aster; executed as native Aster applications |
+| CPython | Optional Aster port |
+| JavaScript, TypeScript, React and TinyCC C compilation | Optional developer ports, not bundled binaries |
+| GCC/G++, rustc in the guest | Not included in Workshop's supported build; the older experimental Tools-disk build requires separate materials |
+| Java, arbitrary languages or OS executables | Not verified/supported by this release |
+
+For QuickJS, TypeScript, React and TinyCC, run `bash tools/workshop.sh studio` (requires Node.js and npm), then select `--media media/workshop-studio`. The `developer` profile also builds CPython, requires Perl, and writes to `media/workshop-developer`. [VM-BETA.md](VM-BETA.md) documents the component build steps. Earlier releases' test results in historical documentation are not proof for this version. See **[TESTED.txt](TESTED.txt)** for what actually ran on this release.
+
+## Run the release checks
+
+```sh
+bash tools/verify_workshop.sh core ./core-evidence
+```
+
+Use the profile you built. Set `ASTER_MEDIA` to verify a build stored in a different media directory. The verifier boots fresh guests and creates disposable state; set `QEMU` and `OVMF_DIR` if needed. It does not test or access a physical installation.
+
+## Native Reader and appearance
+
+Use **F1 → Reader → Enter**. **D** opens a built-in page. **O** opens a Home file ending in `.html`. **L** opens local links, **1–8** follows a link, **B** goes back and **R** reloads. For a quick test from Terminal:
+
+```text
+write page.html <style>body{background:#f2f2ed;color:#263833;padding:24px}h1{color:#165746}</style><h1>Hello Aster</h1><p>Rendered on Aster.</p>
+```
+
+For a two-page demo, follow [the example setup](NATIVE-WEB.md#try-the-two-page-example). The Reader uses its own small C renderer in Aster's desktop process. [NATIVE-WEB.md](NATIVE-WEB.md) lists the supported HTML/CSS subset and its limits. The separate [isolated HTTP fixture](NETWORK-LAB.md) is retained for local networking tests. Neither mode is a public browser.
+
+**F7** opens Appearance. Use **1–3** for the three matte wallpapers, **L/D** for light/dark windows, and **0** to reset appearance without touching files. No background animations.
+
+## Session lock and public project site
+
+Press **F8** to set and confirm a temporary passphrase. It locks this session, not the machine across reboots. See [SESSION-LOCK.md](SESSION-LOCK.md). The separate [project website](SITE.md) is ready to build and publish through GitHub Pages. See [the community rules](CODE_OF_CONDUCT.md) before contributing.
+
+## Security boundary
+
+The launcher defaults to networking off, labels/preflights the virtual disks, and takes an OS-backed lock for the lifetime of a launch. The local Reader does not execute embedded scripts or load remote resources. Aster still boots a single desktop without an account password. The optional in-session lock does not encrypt Home or protect it from the host. [Public web browsing remains a roadmap item](BROWSER-ROADMAP.md). Do not enter real credentials or use production data in this preview.
+
+## Good public demo
+
+Show one uncut result: open an HTML file from Home, then run a Python or Rust app from Terminal in the same Aster guest. Call the demo a QEMU preview; do not claim a physical-PC or generic app compatibility test.
+
+## Help shape Aster12
+
+Try the Core build in QEMU and tell us what you ran, which firmware you used, and what happened. If you want to follow the next build, you can star this repository. See [CONTRIBUTING.md](CONTRIBUTING.md) for where to start.
