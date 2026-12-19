@@ -13,6 +13,8 @@ static char window_title[48];
 static int has_frame;
 static Rect surface;
 int first_file,choice=-1;
+static int file_jump;
+static char file_prefix[MAX_NAME];
 char removed_name[MAX_NAME];
 #define SCROLL_LINES 384
 static char input[LINE_LEN], output[REPLY_LEN], history[16][LINE_LEN], scroll[SCROLL_LINES][96];
@@ -164,10 +166,18 @@ static void files_view(Rect b) {
                                         : "Read only");
     int footer = b.y + b.h - 44;
     row_line(x, footer - 8, w);
-    if (files_count) {
+    if (file_jump) {
+        char prompt[MAX_NAME + 16];
+        fmt(prompt, sizeof prompt, "Jump: %s", file_prefix);
+        text(x, footer, SMALL, ui.ink, prompt);
+        if (w >= 420)
+            right(x + w, footer, SMALL, ui.muted, "Enter  Select   /   Esc  Cancel");
+    } else if (files_count) {
+        if (w >= 420)
+            right(x + w, footer, SMALL, ui.muted, "/  Jump");
         const char *keys = choice < 0 ? "Arrows to select a file"
                            : "Enter  Open   /   Ctrl+R  Rename   /   Del  Delete";
-        text(x, footer, SMALL, ui.muted, width(SMALL, keys) <= w ? keys : "Enter to open");
+        text(x, footer, SMALL, ui.muted, width(SMALL, keys) <= w - (w >= 420 ? 65 : 0) ? keys : "Enter to open");
     }
     text(x, footer + 19, SMALL, ui.muted, label);
     if (files_count > capacity) {
@@ -571,9 +581,43 @@ void render_app(int app, Rect b) {
         break;
     }
 }
+static unsigned ascii_lower(unsigned c) {
+    return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
+}
+static int filename_prefix(const char *name, const char *prefix) {
+    while (*prefix) {
+        if (ascii_lower((unsigned char)*name) != ascii_lower((unsigned char)*prefix))
+            return 0;
+        name++;
+        prefix++;
+    }
+    return 1;
+}
 static void files_key(int key, int mods) {
     if (mods & ALT)
         return;
+    if (file_jump) {
+        if (mods & CONTROL)
+            return;
+        int len = strlen(file_prefix);
+        if (key == 27) {
+            file_jump = 0;
+        } else if (key == 10 && len) {
+            for (int i = 0; i < files_count; i++)
+                if (filename_prefix(directory[i].name, file_prefix)) {
+                    files_focus(i, file_capacity());
+                    file_jump = 0;
+                    return;
+                }
+            notify("No filename starts with that text");
+        } else if (key == 8 && len) {
+            file_prefix[len - 1] = 0;
+        } else if (key >= 32 && key <= 126 && len < (int)sizeof file_prefix - 1) {
+            file_prefix[len] = key;
+            file_prefix[len + 1] = 0;
+        }
+        return;
+    }
     if (mods & CONTROL) {
         if ((key | 32) == 'z')
             request(RESTORE_FILE, 0);
@@ -583,6 +627,11 @@ static void files_key(int key, int mods) {
     }
     if (!files_count)
         return;
+    if (key == '/') {
+        file_prefix[0] = 0;
+        file_jump = 1;
+        return;
+    }
     int capacity = file_capacity();
     if (key == K_HOME || key == K_END) {
         files_focus(key == K_HOME ? 0 : files_count - 1, capacity);

@@ -37,8 +37,19 @@ def main():
             vm.expect("keyboard-hint", "Arrows to select a file", color=MUTED, font=0)
             vm.key("ret")
             vm.expect("no-unfocused-open", "Documents", color=INK, font=4)
-            vm.key("end")
-            vm.expect("last-page", "page11.txt", color=INK, font=1)
+            vm.type_text("/")
+            vm.type_text("missing")
+            vm.key("ret")
+            vm.expect("prefix-not-found", "Jump: missing", color=INK, font=0)
+            vm.key("delete")
+            vm.expect("delete-disabled-while-typing", "Jump: missing", color=INK, font=0)
+            vm.key("esc")
+            vm.key("ret")
+            vm.expect("cancel-preserves-no-selection", "Documents", color=INK, font=4)
+            vm.type_text("/")
+            vm.type_text("PAGE11")
+            vm.key("ret")
+            vm.expect("prefix-found-on-last-page", "page11.txt", color=INK, font=1)
             vm.key("ctrl-r")
             vm.expect("rename-target", "page11.txt", color=INK, font=6)
             vm.line("last.txt")
@@ -53,7 +64,7 @@ def main():
         expected = dict(payloads)
         expected["last.txt"] = expected.pop("page11.txt")
         assert not issues and saved.files == expected, "Wrong file changed on disk"
-    print("PASS: Files focus, no implicit open, last-page rename, and cancel delete")
+    print("PASS: Files focus, no implicit open, case-insensitive filename jump, last-page rename, and cancel delete")
 
 
 if __name__ == "__main__":

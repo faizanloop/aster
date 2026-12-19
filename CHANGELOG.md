@@ -1,3 +1,8 @@
+# Unreleased
+
+- In Files, press **/** to jump to a filename prefix, regardless of capitalization. A match highlights the document without opening or changing it.
+- Floating Appearance fits its controls in a shorter panel. System Status keeps its taller layout, and changing tabs preserves snapped or maximized windows.
+
 # Aster12 Workshop 0.4.2
 
 - Native passphrase lock for the current boot, with kernel scheduling and syscall gating, masked input, and throttled retries. No password is written to Home.

@@ -96,6 +96,12 @@ static void remove_visible(int app) {
     win[app].shown = 0;
     refresh = 1;
 }
+static void fit_settings(void) {
+    Window *settings = &win[SETTINGS];
+    Rect *free = settings->large ? &settings->normal : &settings->bounds;
+    free->h = min(system_tab ? 504 : 380, H - 146);
+    free->y = clamp(free->y, 49, H - free->h - 94);
+}
 void launch(int app) {
     if (app < 0 || app >= APPS)
         return;
@@ -105,6 +111,8 @@ void launch(int app) {
     order[visible++] = app;
     if (app == FILES)
         rescan();
+    if (app == SETTINGS)
+        fit_settings();
     refresh = 1;
 }
 static void show_menu(void) {
@@ -929,7 +937,7 @@ static void keys(int k, int mods) {
     }
     if (top() == SETTINGS) {
         if (k == 9 && !(mods & (CONTROL | ALT))) {
-            system_tab = !system_tab;
+            run_action(STATUS_TAB, !system_tab);
             return;
         }
         if (!system_tab) {

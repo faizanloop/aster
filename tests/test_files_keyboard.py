@@ -11,7 +11,8 @@ HARNESS = r'''
 #include "user/apps.c"
 
 Window win[APPS];
-static int action, argument;
+static int action, argument, notices;
+void notify(const char *message) { if (*message) notices++; }
 void request(int code, int arg) {
     action = code;
     argument = arg;
@@ -52,6 +53,25 @@ int main(void) {
     CHECK(choice == 5 && first_file == 5);
     files_key(K_PGUP, 0);
     CHECK(choice == 0 && first_file == 0);
+    copy(directory[19].name, "Report.txt", sizeof directory[19].name);
+    action = 0;
+    files_key('/', 0);
+    files_key('x', 0);
+    files_key(10, 0);
+    files_key(K_DEL, 0);
+    files_key('r', CONTROL);
+    CHECK(file_jump && notices == 1 && choice == 0 && !action);
+    files_key(8, 0);
+    files_key('r', 0);
+    files_key('E', SHIFT);
+    files_key(10, 0);
+    CHECK(!file_jump && choice == 19 && first_file == 20 - page && !action);
+    files_key(10, 0);
+    CHECK(action == LOAD_DOC && argument == 19);
+    files_key('/', 0);
+    files_key('x', 0);
+    files_key(27, 0);
+    CHECK(!file_jump && choice == 19);
     files_count = 0;
     files_focus(0, page);
     CHECK(choice == -1 && first_file == 0);

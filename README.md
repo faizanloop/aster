@@ -52,7 +52,7 @@ When [Test Aster12 and build boot images](https://github.com/faizanloop/aster/ac
 
 ## Use the VM for small offline projects
 
-Use **F1 → Files** to browse Home with the arrow keys, Page Up/Down and Home/End. Enter opens the highlighted file. In Reader, **O** opens the Home HTML picker; you can still type a filename, and Escape leaves the current document in place. Use **F3** for Code, **F4** for Terminal and **F8** to lock the current session. Close the VM before copying `Home.disk` and `Builds.disk` as a backup. Use a separate, user-owned state folder on a local filesystem.
+Use **F1 → Files** to browse Home with the arrow keys, Page Up/Down and Home/End. Press **/**, type the start of a filename, and press **Enter** to highlight the first match; press **Enter** again to open it. **Esc** cancels the jump without changing the selection. In Reader, **O** opens the Home HTML picker; you can still type a filename, and Escape leaves the current document in place. Use **F3** for Code, **F4** for Terminal and **F8** to lock the current session. Close the VM before copying `Home.disk` and `Builds.disk` as a backup. Use a separate, user-owned state folder on a local filesystem.
 
 This supports small offline experiments, not everyday use on a physical PC. There is no public-web browser, persistent login, Home encryption, or third-party application compatibility guarantee.
 
