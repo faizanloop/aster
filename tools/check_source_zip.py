@@ -19,7 +19,8 @@ SPECIAL = {"LICENSE", "Makefile", ".clang-format", ".gitattributes", ".gitignore
 REQUIRED = {"README.md", "LICENSE", "FEATURES.md", "TESTED.txt", "RELEASING.md",
             "tests/web_guest.py", "kernel/main.c", "tools/workshop.sh",
             "site/index.html", ".github/workflows/pages.yml", "CODE_OF_CONDUCT.md"}
-SCREENSHOTS = {"site/assets/reader.png", "site/assets/code.png"}
+SCREENSHOTS = {"site/assets/reader.png", "site/assets/code.png",
+               "site/assets/scene-0.png", "site/assets/scene-1.png", "site/assets/scene-2.png"}
 FORBIDDEN = {".git", "build", "vendor", "media", "node_modules", "__pycache__", "trust"}
 
 

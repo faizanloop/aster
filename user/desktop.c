@@ -405,15 +405,15 @@ static void power_icon(int x, int y, Color c) {
 }
 static void topbar(void) {
     drawing = -1;
-    fill(box(0, 0, W, 40), 0x162226);
+    fill(box(0, 0, W, 40), 0x102024);
     roundbox(box(0, 39, W, 1), 0, 0xffffff, 23);
     if (hit(box(9, 4, 102, 32), START_MENU, 0) || menu)
         roundbox(box(9, 4, 102, 32), 8, 0xffffff, 40);
-    symbol(29, 20, 11, 0xffffff);
+    symbol(29, 20, 11, high_contrast ? 0xffffff : 0x97e6c6);
     text(50, 14, LABEL, 0xffffff, "Aster");
     roundbox(box(113, 12, 1, 16), 0, 0xffffff, 67);
     text(132, 15, BOLD, 0xe4edff, top() < 0 ? "Desktop" : titles[top()]);
-    int sx = W - 285;
+    int sx = W - 320;
     Rect status = box(sx - 10, 5, 89, 30);
     int hot = hit(status, STATUS_TAB, 1);
     roundbox(status, 15, 0xffffff, hot ? 62 : 25);
@@ -445,18 +445,23 @@ static void dock(void) {
     Rect r = box(x, y, bw, 68);
     shadow(r, 22, 30);
     roundbox(r, 22, 0xffffff, 85);
-    roundbox(box(x + 1, y + 1, bw - 2, 66), 21, 0x1b2a2c, 255);
+    roundbox(box(x + 1, y + 1, bw - 2, 66), 21, 0x0b191e, high_contrast ? 255 : 231);
     hit(r, IGNORE, 0);
     roundbox(box(x + 69, y + 14, 1, 40), 0, 0xffffff, 65);
     for (int app = 0; app < READER; app++) {
         int ix = x + 14 + app * 55 + (app ? 11 : 0);
         Rect area = box(ix - 5, y + 4, 52, 60);
         int over = hit(area, app ? DOCK : START_MENU, app);
+        if (app && app == top())
+            roundbox(box(ix - 5, y + 6, 52, 53), 14, 0x90ffd1, 44);
         if (over || (!app && menu))
             roundbox(box(ix - 5, y + 6, 52, 53), 14, 0xffffff, 33);
         icon(app, ix, y + 11, 42);
-        if (app && win[app].opened)
-            roundbox(box(ix + 15, y + 58, 12, 3), 1, app == top() ? 0xa3ddc4 : 0xd1dfd9, 225);
+        if (app && win[app].opened) {
+            int mark = app == top() ? 20 : 6;
+            roundbox(box(ix + 21 - mark/2, y + 59, mark, 3), 1,
+                     app == top() ? 0x92ffd2 : 0xd1dfd9, 255);
+        }
         if (over && !menu && !modal && drag < 0) {
             const char *name = app ? titles[app] : "Apps";
             int w = width(BOLD, name) + 24;

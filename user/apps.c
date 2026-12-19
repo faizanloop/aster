@@ -76,11 +76,11 @@ static void welcome(Rect b) {
     icon(WELCOME, x, y + 1, 56);
     text(x + 73, y + 2, TITLE, ui.ink, "Aster 12");
     text(x + 75, y + 42, BODY, ui.muted,
-         "Workspace   /   x86-64");
+         "x86-64 desktop");
     int vx = x + 84 + width(TITLE, "Aster 12");
     roundbox(box(vx, y + 5, 56, 22), 10, ui.gentle, 255);
     centered(vx + 28, y + 11, SMALL, dark ? 0xacccff : ui.accent, VERSION);
-    button(box(b.x + b.w - 115, y + 47, 95, 30), "Try Python", PY_EXAMPLE, 0, 1);
+    button(box(b.x + b.w - 125, y + 43, 105, 30), "Try Python", PY_EXAMPLE, 0, 1);
     y += 85;
     const int apps[] = {NOTES, FILES, TERM};
     const char *names[] = {"New file", "Browse files", "Open Terminal"};
@@ -530,12 +530,14 @@ static void settings(Rect b) {
     const char *names[] = {"Stillwater", "Graphite", "Dune"};
     const char *keys[] = {"1", "2", "3"};
     Color swatch[] = {0x233735, 0x292d35, 0x403932};
+    Color glow[] = {0x82c9b0, 0xaab8db, 0xffbc86};
     int col = (w + 12) / 3;
     for (int i = 0; i < 3; i++) {
         Rect r = box(x + i * col, y + 40, col - 12, 60);
         int hover = hit(box(r.x, r.y, r.w, r.h + 24), PALETTE, i);
         roundbox(r, 10, i == scene ? ui.accent : hover ? ui.muted : ui.border, 255);
         roundbox(box(r.x + 3, r.y + 3, r.w - 6, r.h - 6), 7, swatch[i], 255);
+        gradient(box(r.x + 3, r.y + 3, r.w - 6, 54), 7, swatch[i], glow[i]);
         keycap(r.x + r.w - 8, r.y + 8, keys[i]);
         centered(r.x + r.w / 2, r.y + r.h + 9, BOLD, i == scene ? ui.accent : ui.muted, names[i]);
     }
