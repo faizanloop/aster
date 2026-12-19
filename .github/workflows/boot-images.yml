@@ -1,0 +1,69 @@
+name: Test Aster12 and build boot images
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aster12-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core / host tests, BIOS and UEFI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      JOBS: '2'
+      OVMF_DIR: /usr/share/OVMF
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build and emulator dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential binutils curl fonts-dejavu-core \
+            python3-pil qemu-system-x86 ovmf rustc
+      - name: Check host-side logic
+        run: |
+          /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Build Core boot images from source
+        run: |
+          export PATH="/usr/bin:$PATH"
+          bash tools/workshop.sh core
+      - name: Boot and verify in QEMU
+        run: |
+          export PATH="/usr/bin:$PATH"
+          bash tools/verify_workshop.sh core ci-evidence
+          python3 tests/session_guest.py --media media/workshop-core \
+            --ovmf "$OVMF_DIR" --output ci-lock-evidence
+      - name: Package verified boot media and checksums
+        if: github.event_name != 'pull_request'
+        working-directory: media/workshop-core
+        run: |
+          test -s Aster12.iso
+          test -s Aster12-UEFI.img
+          sha256sum Aster12.iso Aster12-UEFI.img Workspace.disk EmptyBuilds.disk > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Upload boot media
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aster12-Core-BIOS-and-UEFI-${{ github.run_number }}
+          path: |
+            media/workshop-core/Aster12.iso
+            media/workshop-core/Aster12-UEFI.img
+            media/workshop-core/Workspace.disk
+            media/workshop-core/EmptyBuilds.disk
+            media/workshop-core/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14

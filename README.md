@@ -44,6 +44,10 @@ app rust 15
 
 For QuickJS, TypeScript, React and TinyCC, run `bash tools/workshop.sh studio` (requires Node.js and npm), then select `--media media/workshop-studio`. The `developer` profile also builds CPython, requires Perl, and writes to `media/workshop-developer`. [VM-BETA.md](VM-BETA.md) documents the component build steps. Earlier releases' test results in historical documentation are not proof for this version. See **[TESTED.txt](TESTED.txt)** for what actually ran on this release.
 
+## Download boot images from Actions
+
+When [Test Aster12 and build boot images](https://github.com/faizanloop/aster/actions/workflows/boot-images.yml) passes on `main`, download the Core artifact from the run summary. It contains a BIOS ISO, a separate UEFI image, blank companion disks for the launcher, and SHA-256 checksums. To run the images, extract the artifact and pass its directory to `tools/run.py --media` using the commands above. CI checks the Core profile in QEMU; these are not physical-PC installers, and no production release is implied.
+
 ## Run the release checks
 
 ```sh

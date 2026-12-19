@@ -1,6 +1,13 @@
 name: Publish Aster12 project site
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - tools/build_site.py
+      - tests/test_site.py
+      - .github/workflows/pages.yml
   workflow_dispatch:
 
 permissions: {}
