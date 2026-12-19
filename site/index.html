@@ -87,6 +87,7 @@ python3 tools/run.py --media media/workshop-core --lite --live</code></pre>
   <section id="limits" class="split">
     <div><p class="index">03 / Scope</p><h2>Know the limits.</h2><p>Workshop is a developer preview for disposable virtual machines. Keep private files and physical drives out of the guest.</p></div>
     <div>
+      <details><summary>Can I recover a deleted file?</summary><p>In the development build, press Ctrl+Z in Files to undo up to eight deletions before shutdown. After shutdown, inspect retained generations with the <a href="https://github.com/faizanloop/aster#files-and-recovery-on-the-development-branch">offline Home tool</a>. A previous version may no longer be available.</p></details>
       <details open><summary>Is Aster12 based on Linux?</summary><p>Aster boots its own x86-64 kernel. Linux provides the build tools and QEMU provides virtual hardware. <a href="architecture.html">Explore the source →</a></p></details>
       <details><summary>Can I browse the internet?</summary><p>Reader opens local files. A separate private HTTP test fixture is disabled by default. There is no general browser or public TLS stack.</p></details>
       <details><summary>Does F8 encrypt my files?</summary><p>No. F8 locks the current session until unlock or reboot. Home remains unencrypted.</p></details>

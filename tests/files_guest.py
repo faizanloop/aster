@@ -75,12 +75,12 @@ def main():
             for generation in (3, 4):
                 vm.key("ctrl-d")
                 vm.wait_for(f"store: committed generation {generation}")
-            for generation in (5, 6):
+            for generation in range(5, 13):
                 vm.key("home")
                 vm.key("delete")
                 vm.key("ret")
                 vm.wait_for(f"store: committed generation {generation}")
-            for generation in (7, 8):
+            for generation in range(13, 21):
                 vm.key("ctrl-z")
                 vm.wait_for(f"store: committed generation {generation}")
             vm.poweroff()
@@ -90,7 +90,7 @@ def main():
         expected["page00-1.txt"] = expected["page00.txt"]
         expected["page00-2.txt"] = expected["page00.txt"]
         assert not issues and saved.files == expected, "Wrong file changed on disk"
-    print("PASS: Files focus, no implicit open, case-insensitive filename jump, last-page rename, cancel delete, duplicate twice and undo two deletions")
+    print("PASS: Files focus, no implicit open, case-insensitive filename jump, last-page rename, cancel delete, duplicate twice and undo eight deletions")
 
 
 if __name__ == "__main__":

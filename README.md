@@ -112,3 +112,28 @@ Show one uncut result: open an HTML file from Home, then run a Python or Rust ap
 ## Help shape Aster12
 
 Try the Core build in QEMU and tell us what you ran, which firmware you used, and what happened. If you want to follow the next build, you can star this repository. See [CONTRIBUTING.md](CONTRIBUTING.md) for where to start.
+
+## Files and recovery on the development branch
+
+In Files, select a saved document with the arrow keys. **Ctrl+D** creates a numbered copy of the saved version. Unsaved editor text stays in the editor. **Ctrl+Z** restores the most recent deletion. The desktop holds up to eight deleted documents in RAM until shutdown. If a name is already in use, rename the conflicting file and retry. The undo stack is separate from the draft journal.
+
+### Inspect a powered-off Home disk
+
+Shut down the guest and keep the original state directory intact. Use a private directory for recovery. Run the following from the source checkout.
+
+```sh
+python3 tools/home.py history workshop-state/Home.disk
+```
+
+The two storage banks may still hold different generations. The command reports valid generations and lists added, modified and deleted filenames when both banks are readable. Changes to appearance can advance the generation too. Only retained, valid snapshots are recoverable.
+
+If the output lists generation 1, for example, restore it into a new directory as follows. Substitute a listed generation and a new path as needed.
+
+```sh
+mkdir recovered-state
+python3 tools/home.py restore workshop-state/Home.disk 1 recovered-state/Home.disk
+python3 tools/home.py list recovered-state/Home.disk
+python3 tools/run.py --media media/workshop-core --lite --state recovered-state
+```
+
+Restore creates a fresh v2 Home disk with saved documents and appearance, checks it and refuses to replace an existing file. Generation numbers restart. Drafts and compiled programs are separate. For journal copies, use `python3 tools/home.py recover workshop-state/Home.disk recovered-drafts` on an offline v2 image. Keep backups of both Home and Builds. Home is unencrypted.

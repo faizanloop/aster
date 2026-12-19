@@ -1,5 +1,7 @@
 # Unreleased
 
+- Files can duplicate saved documents with Ctrl+D and undo the last eight deletions during a session. The offline Home tool lists available generations and restores one to a separate verified image.
+
 - Added launcher filters, result position, paging and Ctrl+K. Added a fourth host preview and a profile, firmware and mode selector for the QEMU quickstart.
 
 - Added a local BIOS and UEFI report tool, a contributor template and website guides.
