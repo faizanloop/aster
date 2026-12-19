@@ -2,10 +2,13 @@ name: Verify Aster12 profiles
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     tags: ["v*"]
     paths:
+      - site/**
       - boot/**
       - include/**
       - kernel/**
@@ -25,6 +28,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  browser:
+    name: Site / Chrome desktop and mobile widths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check generated pages and gallery controls
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          python -m pip install playwright==1.51.0
+          python tools/build_site.py --output _site --base-url https://faizanloop.github.io/aster/ --repo-url https://github.com/faizanloop/aster
+          python tests/site_browser.py
   developer:
     strategy:
       fail-fast: false

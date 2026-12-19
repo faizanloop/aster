@@ -10,7 +10,7 @@ Suggested GitHub release label: **Aster12 Workshop 0.4.2 — VM Preview**.
 
 ## Candidate verification on the development branch
 
-Use the [profile workflow](https://github.com/faizanloop/aster/actions/workflows/developer-runtime.yml)
+Pull requests run Core in the boot workflow plus Studio, Developer and Chrome checks in the profile workflow. Use the [profile workflow](https://github.com/faizanloop/aster/actions/workflows/developer-runtime.yml)
 on the candidate revision via manual dispatch before tagging. A push of a
 `v*` tag also triggers the full matrix. Inspect the run for the exact SHA.
 For local reproduction use a separate fresh checkout per profile and run
