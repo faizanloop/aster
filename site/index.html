@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aster12 Workshop | An experimental native x86-64 OS</title>
+<title>Aster12 OS — Open-source x86-64 desktop for QEMU</title>
 <meta name="description" content="Aster12 is an experimental x86-64 OS with its own kernel. Build it in QEMU, try Python and JavaScript, and explore its offline HTML/CSS Reader.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Aster12 boots its own kernel">
@@ -13,66 +13,69 @@
 <meta name="twitter:title" content="Aster12 boots its own kernel">
 <meta name="twitter:description" content="An experimental x86-64 desktop OS with a QEMU quickstart and tested examples.">
 <!-- deployment metadata -->
-<meta name="theme-color" content="#e9e6db">
+<meta name="theme-color" content="#0c1012">
 <link rel="icon" href="assets/aster.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="shell mast">
-  <a class="brand" href="./" aria-label="Aster12 home"><img width="31" height="31" src="assets/aster.svg" alt=""> Aster12<span>Workshop</span></a>
-  <nav aria-label="Main navigation"><a href="#proof">What works</a><a href="#build">Build</a><a href="#limits">Limits</a></nav>
+<header class="wrap mast">
+  <a class="brand" href="./"><img src="assets/aster.svg" width="32" height="32" alt="">Aster12</a>
+  <nav aria-label="Primary"><a href="#proof">Desktop</a><a href="architecture.html">Architecture</a><a href="testing.html">Test Aster</a><a href="https://github.com/faizanloop/aster">GitHub ↗</a></nav>
 </header>
-<main id="main" class="shell">
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <p class="index"><span class="led"></span> 0.4.2 / QEMU DEVELOPER PREVIEW</p>
-      <h1 id="hero-title">Aster12 boots<br>its own kernel<span>.</span></h1>
-      <p class="lede">An experimental x86‑64 desktop operating system. Read local HTML, run Python from the editor, and compile a C utility inside the guest.</p>
-      <div class="actions"><a class="cta" href="#build">Build the preview <span aria-hidden="true">→</span></a><a class="secondary" href="#proof" data-source>See the tests <span aria-hidden="true">→</span></a></div>
+<main id="main" class="wrap">
+  <section class="hero">
+    <div><p class="index"><i></i> Workshop 0.4.2 · Developer preview</p>
+    <h1>Aster12<span>.</span></h1></div>
+    <div><p class="intro">An open-source x86-64 desktop OS with its own kernel. Boot it in QEMU, write a program and run it inside Aster.</p>
+    <div class="actions"><a class="cta" href="#build">Boot in QEMU <span aria-hidden="true">→</span></a><a class="secondary" href="#proof" data-source>See the tests <span aria-hidden="true">→</span></a></div></div>
+  </section>
+  <section class="viewer" aria-label="Desktop gallery">
+    <div class="rail" role="group" aria-label="Desktop views">
+      <button aria-pressed="true" data-view="scene-0"><b></b>Stillwater</button>
+      <button aria-pressed="false" data-view="scene-1"><b></b>Graphite</button>
+      <button aria-pressed="false" data-view="scene-2"><b></b>Dune</button>
+      <a id="zoom" href="assets/scene-0.png">Full size ↗</a>
     </div>
-    <figure class="capture">
-      <div class="capture-top"><span><i></i> ASTER12 / GUEST FRAMEBUFFER</span><span>01 / READER</span></div>
-      <img src="assets/reader.png" width="1280" height="720" alt="Actual Aster12 desktop in QEMU with the offline Reader viewing the local Aster Field Guide">
-      <figcaption>Real v0.4.1 QEMU capture. The Reader is local and offline.</figcaption>
+    <figure>
+      <a id="full" href="assets/scene-0.png"><img id="scene" width="1280" height="720" fetchpriority="high" src="assets/scene-0.png" alt="Stillwater desktop with the native Welcome window and dock"></a>
+      <figcaption><span id="caption" aria-live="polite">Stillwater · Native desktop rendered on the host</span><span>Unreleased design · 1280 × 720</span></figcaption>
     </figure>
   </section>
-
-  <div class="signal" aria-label="Build facts"><span>01 / X86‑64</span><span>02 / BIOS + UEFI</span><span>03 / NO LINUX KERNEL IN GUEST</span></div>
-
-  <section class="section" id="proof" aria-labelledby="proof-title">
-    <div class="section-head"><p class="index">01 / VERIFIED CAPABILITIES</p><h2 id="proof-title">What runs in Aster</h2></div>
-    <div class="proof">
-      <dl class="journal">
-        <div><dt><span>01</span> Read local pages</dt><dd>The native Reader renders a small HTML and CSS subset. Follow Home links, go Back, or Reload. No scripts or remote assets are loaded.</dd></div>
-        <div><dt><span>02</span> Run and build code</dt><dd>Core includes MicroPython. Studio adds QuickJS and a TinyCC compiler. Developer adds CPython. Rust and C++ SDK examples are compiled on the build host and run in Aster.</dd></div>
-        <div><dt><span>03</span> Test your changes</dt><dd>Boot in QEMU, switch between BIOS and UEFI, and check that saved Home files and compiled C apps reopen.</dd></div>
-        <div><dt><span>04</span> Lock the session</dt><dd>F8 sets a temporary passphrase for this boot. The kernel blocks normal guest activity while locked.</dd></div>
-      </dl>
-      <figure class="capture compact">
-        <div class="capture-top"><span><i></i> ASTER12 / GUEST FRAMEBUFFER</span><span>02 / CODE</span></div>
-        <img src="assets/code.png" width="1280" height="720" alt="Actual Aster Code editor beside its terminal running a Python example and reporting the platform as aster" loading="lazy">
-        <figcaption>Developer profile, v0.4.1. CPython runs inside the guest.</figcaption>
-      </figure>
+  <section id="proof">
+    <p class="index">01 / In the guest</p>
+    <h2>From editor to terminal.</h2>
+    <div class="two">
+      <figure><a href="assets/code.png"><img width="1280" height="720" loading="lazy" src="assets/code.png" alt="Aster Code and Terminal running Python in QEMU"></a>
+      <figcaption>QEMU capture · Developer 0.4.1</figcaption><h3>Run Python</h3><p>Press F4 and try <code>py print(19*23)</code>. Core includes MicroPython. Developer also offers CPython with <code>py3</code>.</p></figure>
+      <figure><a href="assets/reader.png"><img width="1280" height="720" loading="lazy" src="assets/reader.png" alt="Native Reader displaying a local HTML guide in QEMU"></a>
+      <figcaption>QEMU capture · Reader 0.4.1</figcaption><h3>Read a local page</h3><p>Press F1, open Reader and press D. Follow a local link, then B to go back. Reader supports a subset of HTML and CSS.</p></figure>
     </div>
   </section>
-  
-  <section class="section build" id="build" aria-labelledby="build-title">
-    <div class="section-head"><p class="index">02 / GET RUNNING</p><h2 id="build-title">Build, then boot.</h2><p>Use an x86‑64 Linux build host and QEMU. Start with a fresh disposable VM state. You can build from source or use the <a href="https://github.com/faizanloop/aster/actions/workflows/boot-images.yml">verified boot images on GitHub Actions</a>. Neither option is a physical-PC installer.</p></div>
-    <div class="commands"><p class="index">CORE PROFILE / HOST SHELL</p><pre><code>bash tools/workshop.sh core
-python3 tools/run.py --media media/workshop-core --lite --state ./workshop-state</code></pre><p>In Aster: press F1, open Reader, and press D for the local example. F8 opens the session lock setup.</p></div>
+  <section id="build" class="split">
+    <div><p class="index">02 / Quickstart</p><h2>Boot Core.</h2>
+    <p>Start on x86-64 Linux with <a href="https://github.com/faizanloop/aster#build-and-boot">the build dependencies</a>. Use disposable state. The first build fetches pinned dependencies.</p>
+    <a href="testing.html">Run both firmware checks →</a></div>
+    <div class="terminal"><div class="rail">Linux shell <button id="copy">Copy commands</button></div>
+    <pre><code id="commands">git clone https://github.com/faizanloop/aster.git
+cd aster
+bash tools/workshop.sh core
+python3 tools/run.py --media media/workshop-core --lite --live</code></pre>
+    <p>Live mode skips writable disks. <a href="https://github.com/faizanloop/aster/actions/workflows/boot-images.yml">Core build history ↗</a></p></div>
   </section>
-  
-  <section class="section limits" id="limits" aria-labelledby="limits-title">
-    <div class="section-head"><p class="index">03 / SCOPE</p><h2 id="limits-title">A preview, not a daily driver.</h2></div>
-    <dl>
-      <div><dt>Can it browse the public web?</dt><dd>No. Reader opens local HTML and renders a fixed HTML page from an optional private HTTP fixture. General networking, TLS and a standards-based browser engine are not ready.</dd></div>
-      <div><dt>Can I install it on a physical computer?</dt><dd>This release is tested in QEMU, not certified for physical hardware. Do not attach real drives or use it for private data.</dd></div>
-      <div><dt>Does the lock protect my Home disk?</dt><dd>No. This is a temporary session lock; reboot clears it, and the Home disk is not encrypted. There are no password accounts.</dd></div>
-      <div><dt>Is Linux running underneath the desktop?</dt><dd>No Linux kernel runs inside the guest. Aster has its own x86‑64 kernel. Linux is one supported build host, and QEMU provides the virtual hardware used in testing.</dd></div>
-    </dl>
+  <section id="limits" class="split">
+    <div><p class="index">03 / Scope</p><h2>Know the limits.</h2><p>Workshop is a developer preview for disposable virtual machines. Keep private files and physical drives out of the guest.</p></div>
+    <div>
+      <details open><summary>Is Aster12 based on Linux?</summary><p>Aster boots its own x86-64 kernel. Linux provides the build tools and QEMU provides virtual hardware. <a href="architecture.html">Explore the source →</a></p></details>
+      <details><summary>Can I browse the internet?</summary><p>Reader opens local files. A separate private HTTP test fixture is disabled by default. There is no general browser or public TLS stack.</p></details>
+      <details><summary>Does F8 encrypt my files?</summary><p>No. F8 locks the current session until unlock or reboot. Home remains unencrypted.</p></details>
+      <details><summary>Can I install Aster on a PC?</summary><p>Use QEMU. The project has no supported physical installer or certified hardware.</p></details>
+    </div>
+  </section>
+  <section class="split"><div><p class="index">04 / Contribute</p><h2>Try one boot.</h2></div>
+    <div><p>A useful first contribution is a build report from a different machine. Tell us which firmware you used and the first step that worked or failed.</p><a class="cta" href="testing.html">Test Aster →</a> <a class="secondary" href="https://github.com/faizanloop/aster/blob/main/CONTRIBUTING.md">Contributing ↗</a></div>
   </section>
 </main>
-<footer class="shell foot"><strong>Aster12 / Workshop</strong><span>Source project • QEMU developer preview</span><a href="LICENSE">Site license</a><a href="#main">Back to content ↑</a></footer>
-</body>
-</html>
+<footer class="wrap"><strong>Aster12 Workshop</strong><a href="https://github.com/faizanloop/aster/blob/main/TESTED.txt">Release evidence</a><a href="LICENSE">Site license</a><a href="#main">Top ↑</a></footer>
+<script src="assets/site.js" defer></script>
+</body></html>

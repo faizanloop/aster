@@ -1,0 +1,14 @@
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
+<p class="index">Source guide / x86-64</p>
+<h1>Inside Aster12</h1>
+<p>Aster12 is a desktop operating system with its own x86-64 kernel. Linux builds the system. QEMU emulates a PC, and Aster runs inside it. Here are four places to start reading the code.</p>
+<h2>01 / From firmware to kernel</h2>
+<p>The Core build creates a BIOS ISO and a separate UEFI image. Follow <a href="https://github.com/faizanloop/aster/blob/main/tools/build_vm_beta.sh">the image builder</a> to see how the kernel and application pack enter each image. The launcher selects the firmware and starts QEMU with networking disabled by default.</p>
+<h2>02 / From kernel to desktop</h2>
+<p>Start at <a href="https://github.com/faizanloop/aster/blob/main/kernel/main.c">kernel/main.c</a> and compare the interface in <a href="https://github.com/faizanloop/aster/blob/main/include/abi.h">include/abi.h</a> with the calls in user/api.h. The disposable boot check looks for serial messages about page permissions, entropy, the application catalog and desktop readiness.</p>
+<h2>03 / Drawing a window</h2>
+<p>In <a href="https://github.com/faizanloop/aster/blob/main/user/desktop.c">user/desktop.c</a>, follow <code>compose()</code> from the cached wallpaper through window order, the top bar and the dock. Open <a href="https://github.com/faizanloop/aster/blob/main/user/scenery.c">scenery.c</a> to see how integer interpolation draws each ridge. The website previews use this renderer with a fixed clock and sample state. Only the Reader and Code captures come from QEMU.</p>
+<h2>04 / Programs and data</h2>
+<p>Core runs MicroPython. Studio adds QuickJS and TinyCC. Developer adds CPython. C++ and Rust SDK examples are compiled on the host. Aster stores documents on a separate Home image. F8 protects the current session only. Home is unencrypted.</p>
+<p>Compare the <a href="https://github.com/faizanloop/aster/blob/main/FEATURES.md">feature matrix</a> with the <a href="https://github.com/faizanloop/aster/blob/main/TESTED.txt">0.4.2 release record</a>. Changes on main can be newer than those results.</p>
+<a class="cta" href="testing.html">Try a boot check →</a>

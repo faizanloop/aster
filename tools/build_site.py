@@ -12,7 +12,12 @@ from urllib.parse import urlsplit
 ROOT=Path(__file__).resolve().parents[1]
 TITLE="Aster12 Workshop"
 DESCRIPTION="Experimental native x86-64 desktop operating system, tested in QEMU."
-ASSETS=("style.css","aster.svg","reader.png","code.png")
+ASSETS=("style.css","aster.svg","reader.png","code.png","site.js",
+        "scene-0.png","scene-1.png","scene-2.png")
+GUIDES={
+    "testing.html": ("Test Aster12 in QEMU", "Build Core on Linux and verify BIOS and UEFI boot paths in disposable virtual machines."),
+    "architecture.html": ("Aster12 OS architecture", "Follow the x86-64 boot process, native desktop renderer and application profiles.")
+}
 
 
 def verified_url(value):
@@ -55,6 +60,7 @@ def build(output,base=None,repo=None):
         tags.append('<script type="application/ld+json">'+data+'</script>')
     page=template.replace("<!-- deployment metadata -->","\n".join(tags))
     if repo:
+        page=page.replace("https://github.com/faizanloop/aster",repo)
         original='<a class="secondary" href="#proof" data-source>See the tests'
         replacement='<a class="secondary" href="'+escape(repo,quote=True)+'">Browse the source'
         if page.count(original)!=1:
@@ -71,16 +77,44 @@ def build(output,base=None,repo=None):
     (output/"index.html").write_text(page,encoding="utf-8")
     (output/".nojekyll").write_text("",encoding="utf-8")
     copyfile(ROOT/"site/LICENSE",output/"LICENSE")
+    for filename,(title,description) in GUIDES.items():
+        content=(ROOT/"site"/filename).read_text(encoding="utf-8")
+        if repo:
+            content=content.replace("https://github.com/faizanloop/aster",repo)
+        meta='<meta name="robots" content="noindex, nofollow">'
+        if base:
+            url=base+filename
+            guide={"@context":"https://schema.org","@type":"TechArticle","headline":title,
+                   "url":url,"description":description,"isPartOf":{"@id":base}}
+            meta=(f'<link rel="canonical" href="{e(url)}">'
+                  f'<meta property="og:url" content="{e(url)}">'
+                  f'<meta property="og:image" content="{e(base)}assets/scene-0.png">'
+                  f'<script type="application/ld+json">{json.dumps(guide)}</script>')
+        mast=page[page.index("<body>"):page.index('  <section class="hero"')]
+        footer=page[page.index("<footer"):page.index('<script src="assets/site.js"')]
+        html=(f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+              f'<title>{escape(title)} | Aster12 Workshop</title>'
+              f'<meta name="viewport" content="width=device-width, initial-scale=1">'
+              f'<meta name="description" content="{escape(description)}">'
+              f'<meta property="og:title" content="{escape(title)}">'
+              f'<link rel="stylesheet" href="assets/style.css">{meta}</head>'
+              +mast.replace('href="#proof"', 'href="./#proof"')
+              +'<article>'+content+'</article></main>'+footer+'</body></html>')
+        (output/filename).write_text(html,encoding="utf-8")
     if base:
+        entries="".join(f"<url><loc>{escape(base+name)}</loc></url>" for name in ("",*GUIDES))
         sitemap=('<?xml version="1.0" encoding="UTF-8"?>\n'
                  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-                 f'<url><loc>{escape(base)}</loc></url></urlset>\n')
+                 +entries+'</urlset>\n')
         (output/"sitemap.xml").write_text(sitemap,encoding="utf-8")
         # A project-path robots.txt is not a host-wide crawler directive.
         if urlsplit(base).path=="/":
             (output/"robots.txt").write_text("User-agent: *\nAllow: /\nSitemap: "+base+"sitemap.xml\n",encoding="utf-8")
     summary=(ROOT/"site/llms.txt").read_text(encoding="utf-8")
     if base: summary+="\nProject page: "+base+"\n"
+    if base:
+        for name,(title,_) in GUIDES.items():
+            summary+=f"- [{title}]({base}{name})\n"
     if repo: summary+="Source repository: "+repo+"\n"
     (output/"llms.txt").write_text(summary,encoding="utf-8")
 
