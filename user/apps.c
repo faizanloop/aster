@@ -35,11 +35,39 @@ static const char *store_label(void) {
            : system_info.store == VOLATILE ? "Live session   /   Files clear on restart"
                                            : "Disk error   /   Read only";
 }
+/* Share one row count between rendering, paging and selected-row scrolling. */
+static int file_capacity(void) {
+    /* Window body starts below desktop.c's 45-pixel frame. */
+    return max(1, (win[FILES].bounds.h - 45 - 154) / 42);
+}
+static void files_focus(int row, int capacity) {
+    if (!files_count) {
+        choice = -1;
+        first_file = 0;
+        return;
+    }
+    choice = clamp(row, 0, files_count - 1);
+    first_file = clamp(first_file, choice - capacity + 1, choice);
+    first_file = clamp(first_file, 0, max(0, files_count - capacity));
+}
 void rescan(void) {
+    char previous[MAX_NAME] = {0};
+    if (choice >= 0 && choice < files_count)
+        copy(previous, directory[choice].name, sizeof previous);
     local_count=clamp(os(SYS_BUILD_LIST,local_apps,0),0,BUILD_LIMIT);
     files_count = clamp(list(directory), 0, MAX_FILES);
-    if (choice >= files_count)
+    if (!files_count) {
         choice = -1;
+        first_file = 0;
+    } else if (previous[0]) {
+        for (int i = 0; i < files_count; i++)
+            if (!strcmp(previous, directory[i].name)) {
+                choice = i;
+                return;
+            }
+        /* Do not silently target another document if this one was removed. */
+        choice = -1;
+    }
 }
 static void welcome(Rect b) {
     int x = b.x + 26, y = b.y + 21;
@@ -81,9 +109,11 @@ static void files_view(Rect b) {
     if (removed_name[0] && w > 380)
         button(box(x + w - 243, y - 9, 124, 34), "Undo delete", RESTORE_FILE, 0, 0);
     button(box(x + w - 110, y - 9, 110, 34), "+   New file", NEW_DOC, 0, 1);
-    int capacity = (b.h - 130) / 42;
+    int capacity = file_capacity();
     int actions = w >= 430 ? 150 : 84;
     first_file = clamp(first_file, 0, max(0, files_count - capacity));
+    if (choice >= 0)
+        files_focus(choice, capacity);
     y += 49;
     text(x + 7, y, SMALL, ui.muted, "Name");
     right(x + w - actions, y, SMALL, ui.muted, "Size");
@@ -94,8 +124,11 @@ static void files_view(Rect b) {
     for (int i = 0; i < capacity && i + first_file < files_count; i++) {
         int j = first_file + i;
         Rect r = box(x, y, w - actions + 9, 40);
-        if (hit(r, LOAD_DOC, j) || j == choice)
-            roundbox(r, 8, ui.hover, 255);
+        int hovering = hit(r, LOAD_DOC, j);
+        if (hovering || j == choice)
+            roundbox(r, 8, j == choice ? ui.gentle : ui.hover, 255);
+        if (j == choice)
+            roundbox(box(x + 1, y + 9, 3, 22), 1, ui.accent, 255);
         icon(NOTES, x + 6, y + 8, 24);
         char short_name[MAX_NAME + 4];
         copy(short_name, directory[j].name, sizeof short_name);
@@ -129,7 +162,14 @@ static void files_view(Rect b) {
         system_info.store == STORED     ? "Home disk"
         : system_info.store == VOLATILE ? "RAM only"
                                         : "Read only");
-    text(x, b.y + b.h - 27, SMALL, ui.muted, label);
+    int footer = b.y + b.h - 44;
+    row_line(x, footer - 8, w);
+    if (files_count) {
+        const char *keys = choice < 0 ? "Arrows to select a file"
+                           : "Enter  Open   /   Ctrl+R  Rename   /   Del  Delete";
+        text(x, footer, SMALL, ui.muted, width(SMALL, keys) <= w ? keys : "Enter to open");
+    }
+    text(x, footer + 19, SMALL, ui.muted, label);
     if (files_count > capacity) {
         button(box(x + w - 133, b.y + b.h - 40, 62, 32), "Prev", SCROLL, -capacity, 0);
         button(box(x + w - 65, b.y + b.h - 40, 65, 32), "Next", SCROLL, capacity, 0);
@@ -528,6 +568,36 @@ void render_app(int app, Rect b) {
         break;
     }
 }
+static void files_key(int key, int mods) {
+    if (mods & ALT)
+        return;
+    if (mods & CONTROL) {
+        if ((key | 32) == 'z')
+            request(RESTORE_FILE, 0);
+        else if ((key | 32) == 'r' && choice >= 0)
+            request(RENAME_DOC, choice);
+        return;
+    }
+    if (!files_count)
+        return;
+    int capacity = file_capacity();
+    if (key == K_HOME || key == K_END) {
+        files_focus(key == K_HOME ? 0 : files_count - 1, capacity);
+    } else if (key == K_DOWN || key == K_PGDN || key == K_UP || key == K_PGUP) {
+        int from = choice < 0 ? first_file : choice;
+        int distance = key == K_DOWN ? 1 : key == K_UP ? -1
+                       : key == K_PGDN ? capacity : -capacity;
+        /* Focus the current page's first row on the first arrow press. */
+        if (choice < 0 && (key == K_DOWN || key == K_UP))
+            distance = 0;
+        files_focus(from + distance, capacity);
+    } else if (choice >= 0) {
+        if (key == 10)
+            request(LOAD_DOC, choice);
+        else if (key == K_DEL)
+            request(REMOVE_DOC, choice);
+    }
+}
 void app_key(int app, int key, int mods) {
     if(app==READER && !(mods & (CONTROL|ALT))) reader_key(key);
     if(app==TERM){
@@ -535,25 +605,12 @@ void app_key(int app, int key, int mods) {
         else terminal_key(key,mods);
     }
     if(app==NOTES)workspace_key(key,mods);
-    if (app == FILES && (mods & CONTROL) && (key | 32) == 'z')
-        request(RESTORE_FILE, 0);
     if (app == CALC)
         calc_key(key);
-    if (app == FILES && files_count) {
-        int capacity = (win[FILES].bounds.h - 175) / 42;
-        if (key == K_DOWN || key == K_PGDN || key == K_UP || key == K_PGUP) {
-            int n = key == K_DOWN ? 1 : key == K_UP ? -1 : key == K_PGDN ? capacity : -capacity;
-            choice = clamp(choice < 0 ? first_file : choice + n, 0, files_count - 1);
-            first_file = clamp(first_file, choice - capacity + 1, choice);
-        }
-        if ((mods & CONTROL) && (key | 32) == 'r')
-            request(RENAME_DOC, choice < 0 ? first_file : choice);
-        if (key == 10)
-            request(LOAD_DOC, choice < 0 ? first_file : choice);
-        if (key == K_DEL && choice >= 0)
-            request(REMOVE_DOC, choice);
-    }
+    if (app == FILES)
+        files_key(key, mods);
 }
+
 void debug_command(const char *command){
     if(!busy || running.phase!=RUN_READING || running.flags!=PROJECT_DEBUG)return;
     if(in_len){notify("Finish the pending command first");launch(TERM);return;}

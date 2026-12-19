@@ -58,7 +58,7 @@
   </section>
   
   <section class="section build" id="build" aria-labelledby="build-title">
-    <div class="section-head"><p class="index">02 / GET RUNNING</p><h2 id="build-title">Build, then boot.</h2><p>Use an x86‑64 Linux build host and QEMU. The source archive is not an installer; start with a fresh disposable VM state.</p></div>
+    <div class="section-head"><p class="index">02 / GET RUNNING</p><h2 id="build-title">Build, then boot.</h2><p>Use an x86‑64 Linux build host and QEMU. Start with a fresh disposable VM state. You can build from source or use the <a href="https://github.com/faizanloop/aster/actions/workflows/boot-images.yml">verified boot images on GitHub Actions</a>. Neither option is a physical-PC installer.</p></div>
     <div class="commands"><p class="index">CORE PROFILE / HOST SHELL</p><pre><code>bash tools/workshop.sh core
 python3 tools/run.py --media media/workshop-core --lite --state ./workshop-state</code></pre><p>In Aster: press F1, open Reader, and press D for the local example. F8 opens the session lock setup.</p></div>
   </section>

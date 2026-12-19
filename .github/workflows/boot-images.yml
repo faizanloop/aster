@@ -46,6 +46,10 @@ jobs:
           bash tools/verify_workshop.sh core ci-evidence
           python3 tests/session_guest.py --media media/workshop-core \
             --ovmf "$OVMF_DIR" --output ci-lock-evidence
+          python3 tests/files_guest.py --media media/workshop-core \
+            --output ci-files-bios
+          python3 tests/files_guest.py --media media/workshop-core \
+            --ovmf "$OVMF_DIR" --output ci-files-uefi
       - name: Package verified boot media and checksums
         if: github.event_name != 'pull_request'
         working-directory: media/workshop-core

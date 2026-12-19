@@ -1,6 +1,6 @@
 # Local HTML and CSS on the Aster kernel
 
-The built-in Reader has an offline document path independent of the lab NIC. In the native desktop press F1, type Reader, and press Enter. Press D for the example, or O and type a Home filename such as `page.html`. L opens the local links panel. Press 1–8 or choose a visible link, B goes back, R reloads, and Esc closes the links panel or returns to Start. History lasts only inside the local Reader session. Scrolling is keyboard-driven. This is not an Obscura, Chromium or WebKit port.
+The built-in Reader has an offline document path independent of the lab NIC. In the native desktop press F1, type Reader, and press Enter. Press D for the example, or O to open the Home HTML picker. It lists only supported local `.html` filenames in name order. Choose one with the mouse or select it with Up/Down and press Enter. Home/End and Page Up/Page Down move through longer lists. You can still type an exact Home filename such as `page.html`. Esc cancels without changing the open document. Selecting a different file adds it to the local Back history. L opens the local links panel. Press 1–8 or choose a visible link, B goes back, R reloads, and Esc closes the links panel or returns to Start. History lasts only inside the local Reader session. Scrolling is keyboard-driven. This is not an Obscura, Chromium or WebKit port.
 
 | Component | Implemented scope |
 |---|---|
@@ -23,7 +23,7 @@ python3 tools/home.py create ./reader-demo-state/Home.disk examples/index.html e
 python3 tools/run.py --media media/workshop-core --lite --state ./reader-demo-state
 ```
 
-In Aster, open Reader, press O, type `index.html`, then press Enter → 1 → B. The second page should open, then Back should reopen the first.
+In Aster, open Reader, press O, choose `index.html` from the list (or type its name), then press Enter → 1 → B. The second page should open, then Back should reopen the first.
 
 ## Security notes
 

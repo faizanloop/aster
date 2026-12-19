@@ -36,13 +36,37 @@ def labelled(path, sizes, writable=False):
             raise ValueError(f"Unknown disk size or label at {path}. Original kept unchanged.")
 
 
+def isolated_lock_file(folder):
+    """Open only a regular, single-link lock file and validate its identity."""
+    path = folder / ".aster.lock"
+    try:
+        regular(path, writable=True)
+    except FileNotFoundError:
+        pass
+    # No-follow and nonblocking flags are available on POSIX. Check the opened
+    # descriptor and the current path as well, including on Windows.
+    flags = os.O_RDWR | os.O_CREAT
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    flags |= getattr(os, "O_BINARY", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        opened = os.fstat(fd)
+        current = path.lstat()
+        if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1
+                or not stat.S_ISREG(current.st_mode) or current.st_nlink != 1
+                or not os.path.samestat(opened, current)):
+            raise ValueError(f"Expected an unchanged, unlinked regular lock file at {path}")
+        f = os.fdopen(fd, "r+b")
+    except BaseException:
+        os.close(fd)
+        raise
+    return f
+
+
 @contextmanager
 def state_lock(folder):
     """One launcher per state folder; the kernel releases the lock on exit."""
-    path = folder / ".aster.lock"
-    if path.is_symlink():
-        raise ValueError("State lock must not be a symbolic link")
-    with path.open("a+b") as f:
+    with isolated_lock_file(folder) as f:
         if os.fstat(f.fileno()).st_size == 0:
             f.write(b"\0")
             f.flush()
@@ -59,6 +83,20 @@ def state_lock(folder):
         yield
 
 
+def publish_state(template, destination):
+    """Install a complete image without ever replacing an existing entry."""
+    try:
+        if os.name == "nt":
+            # Windows rename fails if the destination is already present.
+            os.rename(template, destination)
+        else:
+            # POSIX rename can replace a file, so publish by exclusive link.
+            os.link(template, destination)
+            template.unlink()
+    except FileExistsError as exc:
+        raise ValueError(f"State appeared during initialization; keeping {destination}") from exc
+
+
 def state_disk(folder, name, template, sizes):
     """Requires the caller to hold state_lock for this folder."""
     path = folder / (name + ".disk")
@@ -73,9 +111,7 @@ def state_disk(folder, name, template, sizes):
                 dst.flush()
                 os.fsync(dst.fileno())
             labelled(temp, sizes, writable=True)
-            if os.path.lexists(path):
-                raise ValueError(f"State appeared during initialization; keeping {path}")
-            os.replace(temp, path)
+            publish_state(temp, path)
             if sys.platform == "linux":
                 fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
                 try:
@@ -184,7 +220,7 @@ def launch_locked(args, tmp, reader_flags, locks):
         command += ["-boot", "order=d", "-drive",
                     "if=ide,index=2,media=cdrom,format=raw,readonly=on,file=" + escape(iso)]
     if not args.live:
-        state.mkdir(parents=True, exist_ok=True)
+        state.mkdir(mode=0o700, parents=True, exist_ok=True)
         if state.is_symlink():
             raise ValueError("Specify the actual folder for writable disks")
         locks.enter_context(state_lock(state))

@@ -25,6 +25,9 @@ static WebDoc web,pending_web;
 static char active_name[MAX_NAME], previous[8][MAX_NAME];
 static unsigned history_count, show_links;
 static char local_name[MAX_NAME], local_source[FILE_LEN], local_status[80];
+enum { PICK_FIRST=24, PICK_ROW_HEIGHT=25 };
+static char picker_names[MAX_FILES][MAX_NAME];
+static int picker_count, picker_focus, picker_top, picker_origin;
 static const char demo[] =
     "<style>body{background:#f4f4ef;color:#242b27;padding:28px}h1{color:#19493d}</style>"
     "<h1>Aster Field Notes</h1><p>HTML and CSS rendered on Aster's own kernel.</p>"
@@ -236,12 +239,45 @@ static int show_document(const char *name,int push){
     phase=0;mode=LOCAL;scroll_row=0;show_links=0;local_status[0]=0;
     return 1;
 }
+static void pick_local(void){
+    if(mode==PICK)return;
+    picker_origin=mode==LOCAL||mode==READ||mode==LAB_DOC?mode:HOME;
+    phase=0;
+    mode=PICK;
+    local_name[0]=local_status[0]=0;
+    picker_count=picker_top=0;
+    picker_focus=-1;
+    rescan();
+    /* Snapshot only valid, flat Home HTML names; never accept a path or URL. */
+    for(int i=0;i<files_count;i++){
+        const char *name=directory[i].name;
+        size_t n=0;
+        while(n<MAX_NAME && name[n])n++;
+        if(!web_local_name(name,n))continue;
+        int pos=picker_count++;
+        while(pos && strcmp(picker_names[pos-1],name)>0){
+            copy(picker_names[pos],picker_names[pos-1],MAX_NAME);
+            pos--;
+        }
+        copy(picker_names[pos],name,MAX_NAME);
+    }
+}
+static void open_picked(const char *name){
+    mode=picker_origin;
+    if(!show_document(name,1))mode=PICK;
+}
 static void open_local(void){
-    if(!local_name[0]){
-        copy(local_status,"Enter a Home filename ending in .html.",sizeof local_status);
+    if(mode!=PICK)return;
+    if(picker_focus>=0 && picker_focus<picker_count){
+        open_picked(picker_names[picker_focus]);
         return;
     }
-    show_document(local_name,0);
+    if(!local_name[0]){
+        if(picker_count)open_picked(picker_names[0]);
+        else copy(local_status,"Enter a Home filename ending in .html.",sizeof local_status);
+        return;
+    }
+    open_picked(local_name);
 }
 static void go_back(void){
     if(!history_count){
@@ -252,15 +288,18 @@ static void go_back(void){
 }
 void reader_action(int dest){
     if(!dest){phase=0;mode=HOME;scroll_row=0;history_count=0;show_links=0;local_status[0]=0;return;}
-    if(dest==4){
-        phase=0;mode=PICK;scroll_row=0;history_count=0;show_links=0;local_status[0]=0;local_name[0]=0;return;
-    }
+    if(dest==4){pick_local();return;}
     if(dest==5){
         show_document("",1);return;
     }
     if(dest==6){open_local();return;}
     if(dest==7){if(mode==LOCAL){show_links=!show_links;local_status[0]=0;}return;}
     if(dest==8){if(mode==LOCAL)go_back();return;}
+    if(dest>=PICK_FIRST){
+        int index=dest-PICK_FIRST;
+        if(mode==PICK && index<picker_count)open_picked(picker_names[index]);
+        return;
+    }
     if(dest>=16){
         unsigned index=(unsigned)(dest-16);
         if(mode==LOCAL && show_links && index<web.link_count)show_document(web.links[index],1);
@@ -282,12 +321,21 @@ void reader_action(int dest){
 void reader_key(int key){
     if(mode==PICK){
         int n=strlen(local_name);
-        if(key==27){reader_action(0);return;}
+        if(key==27){mode=picker_origin;local_status[0]=0;return;}
         if(key==13 || key=='\n'){open_local();return;}
-        if(key==8 && n)local_name[n-1]=0;
+        if(key==K_UP || key==K_DOWN || key==K_PGUP || key==K_PGDN || key==K_HOME || key==K_END){
+            if(!picker_count)return;
+            if(key==K_HOME)picker_focus=0;
+            else if(key==K_END)picker_focus=picker_count-1;
+            else if(picker_focus<0)picker_focus=key==K_UP||key==K_PGUP?picker_count-1:0;
+            else picker_focus=clamp(picker_focus+(key==K_UP?-1:key==K_DOWN?1:key==K_PGUP?-6:6),0,picker_count-1);
+            local_status[0]=0;
+            return;
+        }
+        if(key==8){picker_focus=-1;if(n)local_name[n-1]=0;}
         if(n<MAX_NAME-1 && ((key>='a' && key<='z') || (key>='A' && key<='Z') ||
            (key>='0' && key<='9') || key=='_' || key=='-' || key=='.')){
-            local_name[n++]=key;local_name[n]=0;
+            picker_focus=-1;local_name[n++]=key;local_name[n]=0;
         }
         local_status[0]=0;
         return;
@@ -352,9 +400,31 @@ void reader_view(Rect r){
     if(mode==PICK){
         text(x,y+91,BODY,ui.ink,"Open a local Home document");
         roundbox(box(x,y+120,w-79,33),5,ui.card,255);
-        text(x+9,y+128,MONO,*local_name?ui.ink:ui.muted,*local_name?local_name:"page.html");
+        text(x+9,y+128,MONO,*local_name?ui.ink:ui.muted,*local_name?local_name:"Type a filename");
         button(box(x+w-71,y+120,71,33),"Open",READER_PAGE,6,1);
         if(local_status[0])text(x,y+167,SMALL,ui.muted,local_status);
+        int top=y+214, size=max(0,(r.y+r.h-31-top)/PICK_ROW_HEIGHT);
+        if(r.y+r.h-31>top){
+            char count[36];fmt(count,sizeof count,"%d Home HTML files",picker_count);
+            text(x,top-20,SMALL,ui.muted,count);
+        }
+        if(!picker_count && size)text(x,top+5,BODY,ui.muted,"No local HTML files in Home.");
+        if(size){
+            picker_top=clamp(picker_top,0,max(0,picker_count-size));
+            if(picker_focus>=0){
+                if(picker_focus<picker_top)picker_top=picker_focus;
+                if(picker_focus>=picker_top+size)picker_top=picker_focus-size+1;
+            }
+            for(int i=0;i<size && picker_top+i<picker_count;i++){
+                int index=picker_top+i;
+                Rect row=box(x,top+PICK_ROW_HEIGHT*i,w,PICK_ROW_HEIGHT-2);
+                int hot=hit(row,READER_PAGE,PICK_FIRST+index);
+                fill(row,index==picker_focus?ui.gentle:hot?ui.hover:ui.card);
+                if(index==picker_focus)fill(box(row.x,row.y,3,row.h),ui.accent);
+                text(x+10,row.y+5,SMALL,ui.ink,picker_names[index]);
+            }
+        }
+        text(x,r.y+r.h-23,SMALL,ui.muted,"Up / Down Select   Enter Open   Esc Cancel");
         return;
     }
     char location[55];

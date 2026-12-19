@@ -16,7 +16,7 @@ SOURCE = (b'<style>body{background:#e6ede8;color:#304657;padding:32px}h1{color:#
           b'<p><a href="https://example.test/outside.html">External address</a></p>'
           b'<script>DO NOT EXECUTE</script>')
 GUIDE = b'<style>h1{color:#15453b}</style><h1>Local second page</h1><p>Linked within Aster Home.</p>'
-EXPECTED = {"page.html": SOURCE, "guide.html": GUIDE}
+EXPECTED = {"page.html": SOURCE, "guide.html": GUIDE, "note.txt": b"Not an HTML document."}
 
 
 def main():
@@ -57,6 +57,17 @@ def main():
             v.expect("back-to-first-page","Native web proof",color=0x15453b,font=4,timeout=8)
             v.key("r")
             v.expect("reloaded-local-page","Reader rendered this Home file.",color=0x304657,font=1,timeout=8)
+            v.key("o")
+            v.expect("picker-file-count","2 Home HTML files",color=0x4e605b,font=0,timeout=8)
+            v.expect("picker-first-html","guide.html",color=0x1a2828,font=0,timeout=8)
+            v.expect("picker-second-html","page.html",color=0x1a2828,font=0,timeout=8)
+            assert not v.text_on_screen("note.txt",color=0x1a2828,font=0)
+            v.key("esc")
+            v.expect("picker-cancel-keeps-page","Native web proof",color=0x15453b,font=4,timeout=8)
+            v.key("o");v.key("down");v.key("ret")
+            v.expect("picker-arrow-opens-first-sorted","Local second page",color=0x15453b,font=4,timeout=8)
+            v.key("b")
+            v.expect("picker-back-restores-page","Native web proof",color=0x15453b,font=4,timeout=8)
             v.key("f7")
             initial=v.log.read_text().count("store: committed generation")
             v.key("3");v.wait_for("store: committed generation",count=initial+1,timeout=8)
@@ -69,6 +80,9 @@ def main():
             v.save("theme-persisted")
             corner=(75*v.w+6)*3
             assert v.data[corner:corner+3]==bytes.fromhex("403932"),"matte palette did not persist"
+            v.key("f1");v.type_text("reader");v.key("ret")
+            v.key("o");v.key("end");v.key("ret")
+            v.expect("picker-end-opens-last-sorted","Native web proof",color=0x15453b,font=4,timeout=8)
             v.key("f7")
             initial=v.log.read_text().count("store: committed generation")
             v.key("0");v.wait_for("store: committed generation",count=initial+1,timeout=8)
@@ -76,7 +90,7 @@ def main():
             v.poweroff()
         saved,issues=inspect(home.read_bytes())
         assert not issues and (saved.scene,saved.dark)==(0,0) and saved.files==EXPECTED
-        print("PASS: native HTML/CSS, local link selection, missing target, Back and Reload. Appearance survived BIOS/UEFI and reset preserved both files.")
+        print("PASS: native HTML/CSS, local links, keyboard HTML picker, cancel, Back and Reload. Appearance survived BIOS/UEFI; reset preserved Home files.")
 
 
 if __name__=="__main__":

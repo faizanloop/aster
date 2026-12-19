@@ -48,6 +48,12 @@ For QuickJS, TypeScript, React and TinyCC, run `bash tools/workshop.sh studio` (
 
 When [Test Aster12 and build boot images](https://github.com/faizanloop/aster/actions/workflows/boot-images.yml) passes on `main`, download the Core artifact from the run summary. It contains a BIOS ISO, a separate UEFI image, blank companion disks for the launcher, and SHA-256 checksums. To run the images, extract the artifact and pass its directory to `tools/run.py --media` using the commands above. CI checks the Core profile in QEMU; these are not physical-PC installers, and no production release is implied.
 
+## Use the VM for small offline projects
+
+Use **F1 → Files** to browse Home with the arrow keys, Page Up/Down and Home/End. Enter opens the highlighted file. In Reader, **O** opens the Home HTML picker; you can still type a filename, and Escape leaves the current document in place. Use **F3** for Code, **F4** for Terminal and **F8** to lock the current session. Close the VM before copying `Home.disk` and `Builds.disk` as a backup. Use a separate, user-owned state folder on a local filesystem.
+
+This supports small offline experiments, not everyday use on a physical PC. There is no public-web browser, persistent login, Home encryption, or third-party application compatibility guarantee.
+
 ## Run the release checks
 
 ```sh

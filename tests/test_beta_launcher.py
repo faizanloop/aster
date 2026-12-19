@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path
 import sys
+import stat
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -83,6 +84,47 @@ class HomeTemplate(unittest.TestCase):
         self.assertFalse((self.folder / "Home.disk").exists())
         self.assertEqual(list(self.folder.glob(".aster-state-*")), [])
         self.assertTrue(self.create().is_file())
+
+    def test_rejects_nonregular_lock_file(self):
+        (self.folder / ".aster.lock").mkdir()
+        with self.assertRaises(ValueError):
+            self.create()
+        self.assertFalse((self.folder / "Home.disk").exists())
+
+    def test_rejects_linked_lock_file(self):
+        other = self.folder / "unrelated"
+        other.write_bytes(b"keep")
+        os.link(other, self.folder / ".aster.lock")
+        with self.assertRaises(ValueError):
+            self.create()
+        self.assertEqual(other.read_bytes(), b"keep")
+
+    @unittest.skipUnless(os.name == "posix", "mode and FIFO checks require POSIX")
+    def test_new_lock_is_private(self):
+        with state_lock(self.folder):
+            self.assertEqual(stat.S_IMODE((self.folder / ".aster.lock").stat().st_mode) & 0o077, 0)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO check requires mkfifo")
+    def test_refuses_fifo_lock(self):
+        os.mkfifo(self.folder / ".aster.lock")
+        with self.assertRaises(ValueError):
+            self.create()
+
+    def test_publication_does_not_replace_a_new_destination(self):
+        out = self.folder / "Home.disk"
+        existing = build({"existing.txt": b"keep"})
+        method = "rename" if os.name == "nt" else "link"
+        publish = getattr(os, method)
+
+        def destination_appears(source, destination):
+            destination.write_bytes(existing)
+            return publish(source, destination)
+
+        with patch(f"run.os.{method}", side_effect=destination_appears):
+            with self.assertRaisesRegex(ValueError, "keeping"):
+                self.create()
+        self.assertEqual(out.read_bytes(), existing)
+        self.assertEqual(list(self.folder.glob(".aster-state-*")), [])
 
     def test_one_launcher_at_a_time_and_reopen(self):
         with state_lock(self.folder):
