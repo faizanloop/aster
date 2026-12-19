@@ -272,7 +272,7 @@ def main():
     try:
         with TemporaryDirectory(prefix="aster12-") as tmp:
             if args.reader_lab:
-                with fixture() as flags:
+                with fixture(qemu_program(args.qemu)) as flags:
                     return launch(args, Path(tmp), flags)
             return launch(args, Path(tmp))
     except (ValueError, OSError, subprocess.CalledProcessError) as e:

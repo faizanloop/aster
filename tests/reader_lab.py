@@ -4,9 +4,14 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
+import sys
+from time import sleep
 from threading import Thread
 
 from guest import Guest, firmware
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.reader_lab import qemu_flags, reconnect_settings
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -40,11 +45,8 @@ def main():
         def log_message(self,*_): pass
     with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
         t=Thread(target=server.serve_forever,daemon=True);t.start()
-        flags=[
-            "-chardev",f"socket,id=readerhttp,host=127.0.0.1,port={server.server_port},reconnect-ms=100",
-            "-netdev","user,id=lab,restrict=on,ipv6=off,guestfwd=tcp:10.0.2.100:80-chardev:readerhttp",
-            "-device","virtio-net-pci,disable-modern=on,mac=52:54:00:41:53:54,netdev=lab",
-        ]
+        reconnect, reconnect_wait = reconnect_settings(args.qemu)
+        flags = qemu_flags(server.server_port, reconnect)
         if args.capture: flags += ["-object",f"filter-dump,id=testdump,netdev=lab,file={out / 'wire.pcap'}"]
         opts=dict(iso=(args.media/"Aster12.iso").resolve(),boot_timeout=120,ram=256)
         if args.ovmf:opts.update(firmware=firmware(args.ovmf.resolve()),img=(args.media/"Aster12-UEFI.img").resolve())
@@ -57,11 +59,14 @@ def main():
                 open_reader(v)
                 v.key("1")
                 v.expect("reader-live",f"Proof {challenge}",font=1,color=0x1a2828,timeout=13)
+                sleep(reconnect_wait)
                 v.key("2")
                 v.expect("reader-status",f"Status {challenge}",font=1,color=0x1a2828,timeout=13)
                 if args.negative:
+                    sleep(reconnect_wait)
                     v.key("r")
                     v.expect("reader-rejects-unsupported","Unsupported or malformed lab response.",font=1,color=0x1a2828,timeout=13)
+                sleep(reconnect_wait)
                 v.key("3")
                 v.expect("reader-native-markup",f"Lab HTML {challenge}",font=4,color=0x19493d,timeout=13)
                 v.expect("reader-native-markup-body","Rendered in Aster",font=1,color=0x212624,timeout=8)

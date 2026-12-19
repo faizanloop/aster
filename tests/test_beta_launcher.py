@@ -12,6 +12,23 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from run import state_disk, state_lock
 from home import V2, build, label
+from reader_lab import qemu_flags, reconnect_settings
+
+class ReaderLabOptions(unittest.TestCase):
+    def test_reconnect_flags_by_qemu_version(self):
+        for version, expected in (("8.2.2", "reconnect=1"),
+                                  ("9.2.0", "reconnect-ms=100"),
+                                  ("10.0.0", "reconnect-ms=100")):
+            with self.subTest(version=version), patch(
+                    "reader_lab.subprocess.check_output",
+                    return_value=f"QEMU emulator version {version} (test)"):
+                option, wait = reconnect_settings("qemu-system-x86_64")
+                flags = qemu_flags(12400, option)
+                self.assertEqual(option, expected)
+                self.assertIn("host=127.0.0.1", flags[1])
+                self.assertIn("restrict=on", flags[3])
+                self.assertGreater(wait, 0)
+
 
 class HomeTemplate(unittest.TestCase):
     def setUp(self):
