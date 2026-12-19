@@ -128,7 +128,7 @@ static void show_menu(void) {
     refresh = 1;
 }
 void request(int code, int arg) {
-    if (code == LOAD_DOC || code == REMOVE_DOC || code == RENAME_DOC) {
+    if (code == LOAD_DOC || code == REMOVE_DOC || code == RENAME_DOC || code == DUPLICATE_FILE) {
         if (arg < 0 || arg >= files_count)
             return;
         copy(pending_name, directory[arg].name, MAX_NAME);
@@ -239,6 +239,7 @@ void run_action(int code, int arg) {
     case GO_ERROR:
     case ADD_TAB:
     case SWITCH_TAB:
+    case DUPLICATE_FILE:
     case RESTORE_FILE:
     case PY_EXAMPLE:
     case LOAD_DOC:

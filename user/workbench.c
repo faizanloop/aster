@@ -35,7 +35,7 @@ static Parked tabs[TABS];
 static int tab_count=2,example[CODE_TABS];
 int tab_index,other_dirty,modified,select_name;
 char filename[MAX_NAME],draft_name[MAX_NAME],pending_name[MAX_NAME];
-static char content[FILE_LEN],baseline[FILE_LEN],removed[FILE_LEN],clipboard[FILE_LEN],scratch[FILE_LEN];
+static char content[FILE_LEN],baseline[FILE_LEN],clipboard[FILE_LEN],scratch[FILE_LEN];
 static NoteView view;
 static SaveRequest save;
 static uint64_t session;
@@ -409,13 +409,48 @@ static void rename_references(const char *old,const char *name){
     }
     update_dirty();
 }
+/* Newest deletion is restored first. Keep the entry if the save fails. */
+enum { UNDO_LIMIT = 8 };
+static struct { char name[MAX_NAME], body[FILE_LEN]; } deleted[UNDO_LIMIT];
+static int undo_next;
+
+static void duplicate_saved_file(void) {
+    int rc = readfile(pending_name, scratch);
+    if (rc < 0) { notify(describe(rc)); return; }
+    int len = strlen(pending_name), dot = len;
+    for (int i = 1; i < len; ++i)
+        if (pending_name[i] == '.') dot = i;
+    /* Preserve a normal extension. Long extensions count as part of the base. */
+    if (len - dot > MAX_NAME - 6) dot = len;
+    for (int i = 1; i <= MAX_FILES + 1; ++i) {
+        char name[MAX_NAME] = {0}, suffix[MAX_NAME];
+        fmt(suffix, sizeof suffix, "-%d%s", i, pending_name + dot);
+        int keep = min(dot, MAX_NAME - 1 - (int)strlen(suffix));
+        copy(name, pending_name, keep + 1);
+        copy(name + keep, suffix, MAX_NAME - keep);
+        rc = safe_write(name, scratch, 1);
+        if (rc == ERR_EXISTS) continue;
+        if (rc < 0) { notify(describe(rc)); return; }
+        rescan();
+        char message[64];
+        fmt(message, sizeof message, "Saved copy: %s", name);
+        notify(message);
+        return;
+    }
+    notify("No unused copy name");
+}
+
 static void remove_file(void){
     int rc=readfile(pending_name,scratch);
     if(rc>=0)rc=unlink_file(pending_name);
     if(rc<0)notify(describe(rc));
     else{
         rename_references(pending_name,"");
-        copy(removed_name,pending_name,MAX_NAME);copy(removed,scratch,FILE_LEN);
+        memset(&deleted[undo_next], 0, sizeof deleted[0]);
+        copy(deleted[undo_next].name, pending_name, MAX_NAME);
+        copy(deleted[undo_next].body, scratch, FILE_LEN);
+        undo_next = (undo_next + 1) % UNDO_LIMIT;
+        if (undo_count < UNDO_LIMIT) ++undo_count;
         notify("Deleted. Ctrl + Z in Files restores it.");
     }
     hide_dialog();rescan();
@@ -461,11 +496,15 @@ void edit_action(int code,int arg){
     case FIND_PREV:find_match(-1);break;
     case REPLACE_ONE:replace_match(0);break;
     case REPLACE_ALL:replace_match(1);break;
+    case DUPLICATE_FILE: duplicate_saved_file(); break;
     case RESTORE_FILE:{
-        if(!removed_name[0]){notify("No recent deletion");return;}
-        int rc=safe_write(removed_name,removed,1);
+        if(!undo_count){notify("No recent deletion");return;}
+        int last = (undo_next + UNDO_LIMIT - 1) % UNDO_LIMIT;
+        int rc=safe_write(deleted[last].name,deleted[last].body,1);
         if(rc<0){notify(describe(rc));return;}
-        memset(removed,0,sizeof removed);removed_name[0]=0;
+        memset(&deleted[last],0,sizeof deleted[0]);
+        undo_next = last;
+        --undo_count;
         rescan();notify("Document restored");
         break;
     }

@@ -15,7 +15,7 @@ static Rect surface;
 int first_file,choice=-1;
 static int file_jump;
 static char file_prefix[MAX_NAME];
-char removed_name[MAX_NAME];
+int undo_count;
 #define SCROLL_LINES 384
 static char input[LINE_LEN], output[REPLY_LEN], history[16][LINE_LEN], scroll[SCROLL_LINES][96];
 static char live[REPLY_LEN], held_input[LINE_LEN];
@@ -108,8 +108,11 @@ static void welcome(Rect b) {
 static void files_view(Rect b) {
     int x = b.x + 24, y = b.y + 21, w = b.w - 48;
     text(x, y, HEADING, ui.ink, "Documents");
-    if (removed_name[0] && w > 380)
-        button(box(x + w - 243, y - 9, 124, 34), "Undo delete", RESTORE_FILE, 0, 0);
+    if (undo_count && w > 380) {
+        char undo[24];
+        fmt(undo, sizeof undo, "Undo (%d)", undo_count);
+        button(box(x + w - 233, y - 9, 114, 34), undo, RESTORE_FILE, 0, 0);
+    }
     button(box(x + w - 110, y - 9, 110, 34), "+   New file", NEW_DOC, 0, 1);
     int capacity = file_capacity();
     int actions = w >= 430 ? 150 : 84;
@@ -176,7 +179,7 @@ static void files_view(Rect b) {
         if (w >= 420)
             right(x + w, footer, SMALL, ui.muted, "/  Jump");
         const char *keys = choice < 0 ? "Arrows to select a file"
-                           : "Enter  Open   /   Ctrl+R  Rename   /   Del  Delete";
+                           : "Enter Open   Ctrl+D Copy   Ctrl+R Rename   Del Delete";
         text(x, footer, SMALL, ui.muted, width(SMALL, keys) <= w - (w >= 420 ? 65 : 0) ? keys : "Enter to open");
     }
     text(x, footer + 19, SMALL, ui.muted, label);
@@ -623,6 +626,8 @@ static void files_key(int key, int mods) {
     if (mods & CONTROL) {
         if ((key | 32) == 'z')
             request(RESTORE_FILE, 0);
+        else if ((key | 32) == 'd' && choice >= 0)
+            request(DUPLICATE_FILE, choice);
         else if ((key | 32) == 'r' && choice >= 0)
             request(RENAME_DOC, choice);
         return;

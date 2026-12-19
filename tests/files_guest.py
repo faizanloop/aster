@@ -71,12 +71,26 @@ def main():
             vm.expect("delete-target", "Delete this file?", color=INK, font=4)
             vm.expect("correct-delete-name", "page00.txt", color=MUTED, font=1)
             vm.key("esc")
+            # Duplicate twice without replacing the first copy.
+            for generation in (3, 4):
+                vm.key("ctrl-d")
+                vm.wait_for(f"store: committed generation {generation}")
+            for generation in (5, 6):
+                vm.key("home")
+                vm.key("delete")
+                vm.key("ret")
+                vm.wait_for(f"store: committed generation {generation}")
+            for generation in (7, 8):
+                vm.key("ctrl-z")
+                vm.wait_for(f"store: committed generation {generation}")
             vm.poweroff()
         saved, issues = inspect(home.read_bytes())
         expected = dict(payloads)
         expected["last.txt"] = expected.pop("page11.txt")
+        expected["page00-1.txt"] = expected["page00.txt"]
+        expected["page00-2.txt"] = expected["page00.txt"]
         assert not issues and saved.files == expected, "Wrong file changed on disk"
-    print("PASS: Files focus, no implicit open, case-insensitive filename jump, last-page rename, and cancel delete")
+    print("PASS: Files focus, no implicit open, case-insensitive filename jump, last-page rename, cancel delete, duplicate twice and undo two deletions")
 
 
 if __name__ == "__main__":
