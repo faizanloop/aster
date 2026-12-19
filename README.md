@@ -2,9 +2,11 @@
 
 Aster12 is an experimental x86-64 desktop OS with its **own kernel**. Workshop adds a native local HTML/CSS Reader with local-file links, Back and Reload, compact appearance settings, a native session lock, compiled utilities and a safer one-launcher-per-state workflow. No second kernel or compatibility VM is included. It is a QEMU developer preview, not a replacement for a production desktop or a physical-PC installer.
 
-[Project website](https://faizanloop.github.io/aster/) (after GitHub Pages deploys) · [Report an issue](https://github.com/faizanloop/aster/issues)
+[Project website](https://faizanloop.github.io/aster/) · [Report an issue](https://github.com/faizanloop/aster/issues)
 
 See [the feature matrix](FEATURES.md) for tested capabilities and limits, and [the release checklist](RELEASING.md) before publishing.
+
+> **Build credit:** Maintainer Faizan Ahmed credits ChatGPT 6.3 Astra in Codex for the original Aster12 build, with further development and testing through ChatGPT Dots.
 
 ## Build and boot
 
