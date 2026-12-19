@@ -1,0 +1,11 @@
+# Aster12 Workshop
+
+> Experimental x86-64 desktop OS running its own kernel in QEMU. Source build required.
+
+- Start with the Core build profile. Use disposable Home and Builds disks.
+- Native Reader opens local HTML with limited CSS and plain Home links. The optional HTTP fixture can send a fixed page for native rendering; this is not a public web browser.
+- Core includes MicroPython; Studio adds QuickJS and TinyCC; Developer adds CPython.
+- Aster can compile supported C programs in the guest. SDK Rust and C++ examples are compiled on the host and then run in Aster.
+- F8 sets a temporary passphrase to lock this boot. This is not disk encryption or a persistent account.
+- There is no production installer, physical hardware certification, or encrypted Home.
+- Consult the repository's FEATURES.md and TESTED.txt for the verified build scope.

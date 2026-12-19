@@ -1,0 +1,384 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* A bounded HTTP document viewer. The guest can reach only the QEMU lab
+ * port; this is not a general TCP stack, public-web or TLS client. */
+#include "apps.h"
+#include "webdoc.h"
+
+enum { HOME, MOVING, READ, BAD, LOCAL, PICK, LAB_DOC };
+enum { ARP=1,SYN,RESPONSE,DRAIN };
+enum { ACK=16, FIN=1 };
+#define CAP 4096
+static const uint8_t mac[]={0x52,0x54,0,0x41,0x53,0x54};
+static const uint8_t local[]={10,0,2,15}, remote[]={10,0,2,100};
+static const uint8_t slirp_router[]={0x52,0x55,10,0,2,2};
+static uint8_t link[6];
+static LabFrame in,out;
+static unsigned page, phase, mode, ack_pending, last_path, request_size, rsp_len;
+static uint64_t limit, retry;
+static uint32_t mine, theirs, request_seq, last_ack;
+static unsigned port, attempt;
+static char rsp[CAP+1], text_body[CAP+1], http_request[160];
+static char fault[70];
+static int scroll_row;
+_Static_assert(WEB_NAME_MAX==MAX_NAME,"Reader names must match Home names");
+static WebDoc web,pending_web;
+static char active_name[MAX_NAME], previous[8][MAX_NAME];
+static unsigned history_count, show_links;
+static char local_name[MAX_NAME], local_source[FILE_LEN], local_status[80];
+static const char demo[] =
+    "<style>body{background:#f4f4ef;color:#242b27;padding:28px}h1{color:#19493d}</style>"
+    "<h1>Aster Field Notes</h1><p>HTML and CSS rendered on Aster's own kernel.</p>"
+    "<h2>Open your own page</h2><p>Save a file ending in .html to Home, then choose Open HTML.</p>"
+    "<p>This viewer does not run scripts or load remote resources.</p>";
+
+
+static unsigned get16(const uint8_t *p){return (unsigned)p[0]*256+p[1];}
+static uint32_t get32(const uint8_t *p){return (uint32_t)get16(p)<<16|get16(p+2);}
+static void put16(uint8_t *p,unsigned n){p[0]=n>>8;p[1]=n;}
+static void put32(uint8_t *p,uint32_t n){put16(p,n>>16);put16(p+2,n);}
+static unsigned addsum(unsigned sum,const uint8_t *p,unsigned n){
+    while(n>1){sum+=get16(p);p+=2;n-=2;}
+    return n?sum+((unsigned)*p<<8):sum;
+}
+static unsigned fold(unsigned s){while(s>>16)s=(s&65535)+(s>>16);return (~s)&65535;}
+static unsigned tcpsum(const uint8_t *ip,const uint8_t *tcp,unsigned n){
+    return fold(addsum(addsum(6+n,ip+12,8),tcp,n));
+}
+static void eth(const uint8_t *dst,unsigned type,unsigned n){
+    memset(&out,0,sizeof out);out.size=n;
+    memcpy(out.data,dst,6);memcpy(out.data+6,mac,6);put16(out.data+12,type);
+}
+static int send_now(void){return os(SYS_LAB_NET,LAB_LINK_SEND,&out)==1;}
+static int arp_request(void){
+    static const uint8_t broadcast[]={255,255,255,255,255,255};
+    eth(broadcast,0x806,42);
+    uint8_t *p=out.data+14;
+    put16(p,1);put16(p+2,0x800);p[4]=6;p[5]=4;put16(p+6,1);
+    memcpy(p+8,mac,6);memcpy(p+14,local,4);memcpy(p+24,remote,4);
+    return send_now();
+}
+static int wire(unsigned flags,uint32_t seq,const char *data,unsigned n){
+    eth(link,0x800,54+n);
+    uint8_t *ip=out.data+14,*t=ip+20;
+    ip[0]=0x45;put16(ip+2,40+n);ip[6]=0x40;ip[8]=64;ip[9]=6;
+    memcpy(ip+12,local,4);memcpy(ip+16,remote,4);put16(ip+10,fold(addsum(0,ip,20)));
+    put16(t,port);put16(t+2,80);put32(t+4,seq);put32(t+8,(flags&ACK)?theirs:0);
+    t[12]=0x50;t[13]=flags;put16(t+14,2048);
+    if(n)memcpy(t+20,data,n);
+    put16(t+16,tcpsum(ip,t,20+n));
+    return send_now();
+}
+static int eqi(const char *a,const char *b,unsigned n){
+    for(unsigned i=0;i<n;i++){
+        unsigned x=(uint8_t)a[i],y=(uint8_t)b[i];
+        if(x>='A' && x<='Z')x+=32;
+        if(y>='A' && y<='Z')y+=32;
+        if(x!=y)return 0;
+    }
+    return 1;
+}
+/* Strict HTTP/1.x fixture: only bounded successful responses with identity
+ * content. Only the fixed markup endpoint can supply inert HTML. */
+static int response(void){
+    if(rsp_len<16)return 0;
+    if((memcmp(rsp,"HTTP/1.0 200 ",13) && memcmp(rsp,"HTTP/1.1 200 ",13)))return -1;
+    unsigned end=0;
+    for(unsigned i=0;i+3<rsp_len;i++)if(!memcmp(rsp+i,"\r\n\r\n",4)){end=i+4;break;}
+    if(!end)return rsp_len>1024?-1:0;
+    if(end>1024)return -1;
+    int length=-1, type=0;
+    for(unsigned i=0;i<end-2;){
+        unsigned j=i;
+        while(j+1<end && memcmp(rsp+j,"\r\n",2))j++;
+        if(j+1>=end)return -1;
+        if(j-i>=15 && eqi(rsp+i,"Content-Length:",15)){
+            if(length>=0)return -1;
+            unsigned k=i+15;
+            while(k<j && rsp[k]==' ')k++;
+            if(k==j)return -1;
+            length=0;
+            for(;k<j;k++){
+                if(rsp[k]<'0'||rsp[k]>'9')return -1;
+                length=length*10+rsp[k]-'0';
+                if(length>CAP-1024)return -1;
+            }
+        }else if(j-i>=13 && eqi(rsp+i,"Content-Type:",13)){
+            if(type)return -1;
+            unsigned k=i+13;
+            while(k<j && (rsp[k]==' ' || rsp[k]=='\t'))++k;
+            unsigned e=k;
+            while(e<j && rsp[e]!=';')++e;
+            while(e>k && (rsp[e-1]==' ' || rsp[e-1]=='\t'))--e;
+            if(e-k==10 && eqi(rsp+k,"text/plain",10))type=1;
+            else if(e-k==9 && eqi(rsp+k,"text/html",9))type=2;
+            else return -1;
+        }else if((j-i>=18 && eqi(rsp+i,"Transfer-Encoding:",18)) ||
+                (j-i>=17 && eqi(rsp+i,"Content-Encoding:",17)))return -1;
+        i=j+2;
+    }
+    if(type!=(page==9?2:1) || length<0)return -1;
+    if((unsigned)length>rsp_len-end)return 0;
+    if((unsigned)length!=rsp_len-end)return -1;
+    if(type==2){
+        if(!web_document(rsp+end,(size_t)length,&pending_web))return -1;
+        web=pending_web;
+        return 2;
+    }
+    for(int i=0;i<length;i++){
+        unsigned c=(uint8_t)rsp[end+i];
+        text_body[i]=c=='\n'?'\n':c>=32 && c<=126?c:' ';
+    }
+    text_body[length]=0;return 1;
+}
+static int fail(const char *msg){
+    mode=BAD;phase=0;copy(fault,msg,sizeof fault);return 1;
+}
+static int on_packet(void){
+    uint8_t *p=in.data;
+    if(in.size<42 || memcmp(p,mac,6))return 0;
+    if(phase==ARP && get16(p+12)==0x806 && get16(p+14)==1 && get16(p+16)==0x800 &&
+        p[18]==6 && p[19]==4 && get16(p+20)==2 && !memcmp(p+22,p+6,6) &&
+        !memcmp(p+28,remote,4)&&!memcmp(p+32,mac,6)&&!memcmp(p+38,local,4)){
+        memcpy(link,p+6,6);phase=SYN;retry=0;return 0;
+    }
+    /* QEMU slirp forwards the fixed lab-IP TCP reply using its router MAC. */
+    if(phase< SYN || in.size<54 || get16(p+12)!=0x800 ||
+       (memcmp(p+6,link,6) && memcmp(p+6,slirp_router,6)))return 0;
+    uint8_t *ip=p+14;
+    unsigned n=get16(ip+2),ihl=(ip[0]&15)*4;
+    if((ip[0]>>4)!=4 || ihl<20 || n<ihl+20 || n>in.size-14U || ip[9]!=6 ||
+       (get16(ip+6)&0xbfff) || memcmp(ip+12,remote,4) || memcmp(ip+16,local,4) ||
+       fold(addsum(0,ip,ihl)))return 0;
+    uint8_t *t=ip+ihl;
+    n-=ihl;
+    unsigned skip=(t[12]>>4)*4,flags=t[13];
+    if(skip<20 || skip>n || get16(t)!=80 || get16(t+2)!=port || tcpsum(ip,t,n))return 0;
+    uint32_t seq=get32(t+4),ack=get32(t+8);
+    if(phase==SYN){
+        if(flags!=0x12 || ack!=mine+1)return 0;
+        theirs=seq+1;mine++;request_seq=mine;last_ack=mine;
+        phase=RESPONSE;retry=0;return 0;
+    }
+    if(!(flags&ACK) || (int32_t)(ack-mine)>0)return 0;
+    if((int32_t)(ack-last_ack)>0)last_ack=ack;
+    if((flags&4) && seq==theirs){if(mode==MOVING)return fail("The lab service closed the connection.");phase=0;return 0;}
+    if(flags&2)return 0;
+    unsigned size=n-skip;
+    if(seq!=theirs){if(size || flags&FIN)ack_pending=1;return 0;}
+    if(phase==RESPONSE && size){
+        if(size>CAP-rsp_len)return fail("Response exceeds the reader limit.");
+        memcpy(rsp+rsp_len,t+skip,size);rsp_len+=size;theirs+=size;ack_pending=1;
+    }
+    if(flags&FIN){theirs++;ack_pending=1;}
+    if(phase==RESPONSE){
+        int valid=response();
+        if(valid<0)return fail("Unsupported or malformed lab response.");
+        if(valid){mode=valid==2?LAB_DOC:READ;phase=DRAIN;scroll_row=0;return 1;}
+        if(flags&FIN)return fail("Lab response ended before the document.");
+    }
+    return 0;
+}
+int reader_tick(void){
+    if(!phase)return 0;
+    uint64_t now=system_info.ticks;
+    if(now>=limit){phase=0;return mode==MOVING?fail("No lab response. Use the isolated QEMU launcher."):0;}
+    if(phase==ARP && now>=retry){if(arp_request())retry=now+HZ/2;}
+    if(phase==SYN && now>=retry){if(wire(2,mine,0,0))retry=now+HZ/2;}
+    if(phase==RESPONSE && now>=retry && last_ack!=request_seq+request_size){
+        if(wire(ACK|8,request_seq,http_request,request_size)){
+            mine=request_seq+request_size;retry=now+HZ;ack_pending=0;
+        }
+    }
+    if(phase==DRAIN){
+        if(wire(ACK|FIN,mine,0,0))phase=0;
+        return 0;
+    }
+    if(ack_pending && (phase==RESPONSE) && wire(ACK,mine,0,0))ack_pending=0;
+    for(int i=0;i<4;i++){
+        int got=os(SYS_LAB_NET,LAB_LINK_RECEIVE,&in);
+        if(got!=1)break;
+        int repaint=on_packet();
+        if(repaint)return repaint;
+    }
+    return 0;
+}
+static void remember(void){
+    if(mode!=LOCAL)return;
+    if(history_count==8){
+        memmove(previous,previous+1,sizeof(previous)-sizeof(previous[0]));
+        history_count--;
+    }
+    copy(previous[history_count++],active_name,MAX_NAME);
+}
+static int show_document(const char *name,int push){
+    unsigned n=strlen(name);
+    if(n && !web_local_name(name,n)){
+        copy(local_status,"Choose a Home filename ending in .html.",sizeof local_status);
+        return 0;
+    }
+    const char *data=demo;
+    if(n){
+        int got=readfile(name,local_source);
+        if(got<0){
+            copy(local_status,"That HTML file was not found in Home.",sizeof local_status);
+            return 0;
+        }
+        data=local_source;
+    }
+    if(!web_document(data,strlen(data),&pending_web)){
+        copy(local_status,"Empty page or over the 8 KiB document limit.",sizeof local_status);
+        return 0;
+    }
+    if(push && strcmp(name,active_name))remember();
+    /* name can point into web.links. Copy before replacing the current page. */
+    if(name!=active_name)copy(active_name,name,MAX_NAME);
+    web=pending_web;
+    phase=0;mode=LOCAL;scroll_row=0;show_links=0;local_status[0]=0;
+    return 1;
+}
+static void open_local(void){
+    if(!local_name[0]){
+        copy(local_status,"Enter a Home filename ending in .html.",sizeof local_status);
+        return;
+    }
+    show_document(local_name,0);
+}
+static void go_back(void){
+    if(!history_count){
+        copy(local_status,"No previous local page in this session.",sizeof local_status);
+        return;
+    }
+    if(show_document(previous[history_count-1],0))history_count--;
+}
+void reader_action(int dest){
+    if(!dest){phase=0;mode=HOME;scroll_row=0;history_count=0;show_links=0;local_status[0]=0;return;}
+    if(dest==4){
+        phase=0;mode=PICK;scroll_row=0;history_count=0;show_links=0;local_status[0]=0;local_name[0]=0;return;
+    }
+    if(dest==5){
+        show_document("",1);return;
+    }
+    if(dest==6){open_local();return;}
+    if(dest==7){if(mode==LOCAL){show_links=!show_links;local_status[0]=0;}return;}
+    if(dest==8){if(mode==LOCAL)go_back();return;}
+    if(dest>=16){
+        unsigned index=(unsigned)(dest-16);
+        if(mode==LOCAL && show_links && index<web.link_count)show_document(web.links[index],1);
+        return;
+    }
+    history_count=show_links=0;
+    if(dest==3)dest=last_path?last_path:1;
+    last_path=page=dest==9?9:dest==2?2:1;
+    if(os(SYS_LAB_NET,LAB_LINK_STATE,0)<=0){
+        fail("Offline. No opt-in lab network is attached.");return;
+    }
+    char path[12];copy(path,page==9?"/markup":page==2?"/status":"/",sizeof path);
+    fmt(http_request,sizeof http_request,"GET %s HTTP/1.0\r\nHost: 10.0.2.100\r\nConnection: close\r\n\r\n",path);
+    request_size=strlen(http_request);
+    scroll_row=rsp_len=ack_pending=0;
+    port=49152U+(++attempt%12000U);mine=(uint32_t)system_info.ticks*65537U+attempt*17;
+    theirs=0;limit=system_info.ticks+7*HZ;retry=0;mode=MOVING;phase=ARP;
+}
+void reader_key(int key){
+    if(mode==PICK){
+        int n=strlen(local_name);
+        if(key==27){reader_action(0);return;}
+        if(key==13 || key=='\n'){open_local();return;}
+        if(key==8 && n)local_name[n-1]=0;
+        if(n<MAX_NAME-1 && ((key>='a' && key<='z') || (key>='A' && key<='Z') ||
+           (key>='0' && key<='9') || key=='_' || key=='-' || key=='.')){
+            local_name[n++]=key;local_name[n]=0;
+        }
+        local_status[0]=0;
+        return;
+    }
+    if(mode==LOCAL){
+        if(key==27 && show_links){reader_action(7);return;}
+        if(key=='b'){reader_action(8);return;}
+        if(key=='l'){reader_action(7);return;}
+        if(key=='r'){show_document(active_name,0);return;}
+        if(key>='1' && key<='8'){
+            show_links=1;
+            reader_action(16+key-'1');
+            return;
+        }
+    }
+    if(key==27 || key=='h')reader_action(0);
+    else if(key=='o')reader_action(4);
+    else if(key=='d')reader_action(5);
+    else if(key=='1')reader_action(1);
+    else if(key=='2')reader_action(2);
+    else if(key=='3')reader_action(9);
+    else if(key=='r')reader_action(3);
+    else if(key==K_UP || key==K_PGUP)scroll_row=max(0,scroll_row-(key==K_UP?1:8));
+    else if(key==K_DOWN || key==K_PGDN)scroll_row=min(80,scroll_row+(key==K_DOWN?1:8));
+}
+static void body_lines(Rect canvas,const char *p){
+    const int padding=mode==LOCAL||mode==LAB_DOC?web.padding:18;
+    int y=canvas.y+padding,x=canvas.x+padding,maxw=max(12,canvas.w-padding*2),index=0;
+
+    while(*p && y+18<canvas.y+canvas.h){
+        char row[148];int n=0,w=0,style=BODY;
+        if(p[0]=='#' && p[1]==' '){p+=2;style=HEADING;}
+        while(*p && *p!='\n' && n<146){
+            int d=advance(style,*p);
+            if(w+d>maxw && n)break;
+            row[n++]=*p++;w+=d;
+        }
+        if(*p=='\n')p++;
+        row[n]=0;
+        if(index++>=scroll_row){
+            Color ink=mode==LOCAL||mode==LAB_DOC?(style==HEADING?web.heading:web.ink):ui.ink;
+            text(x,y,style,ink,row);y+=style==HEADING?32:23;
+        }
+    }
+}
+void reader_view(Rect r){
+    int x=r.x+22,y=r.y+16,w=r.w-44;
+    text(x,y,HEADING,ui.ink,"Aster Reader");
+    right(x+w,y+6,SMALL,ui.muted,os(SYS_LAB_NET,LAB_LINK_STATE,0)>0?"VM LAB LINK":"OFFLINE");
+    button(box(x,y+34,62,30),"Start",READER_PAGE,0,mode==HOME);
+    button(box(x+70,y+34,104,30),"Open HTML",READER_PAGE,4,mode==PICK||mode==LOCAL);
+    button(box(x+182,y+34,86,30),"Example",READER_PAGE,5,0);
+    if(mode==LOCAL){
+        if(w>=350)button(box(x+276,y+34,74,30),"Links",READER_PAGE,7,show_links);
+        if(w>=420)button(box(x+358,y+34,62,30),"Back",READER_PAGE,8,0);
+    }else{
+    if(w>=359)button(box(x+276,y+34,83,30),"Lab page",READER_PAGE,1,mode==READ&&page==1);
+    if(w>=430)button(box(x+367,y+34,63,30),"Status",READER_PAGE,2,mode==READ&&page==2);
+    if(w>=534)button(box(x+438,y+34,96,30),"Lab HTML",READER_PAGE,9,mode==LAB_DOC);
+    }
+    fill(box(x,y+76,w,1),ui.border);
+    if(mode==PICK){
+        text(x,y+91,BODY,ui.ink,"Open a local Home document");
+        roundbox(box(x,y+120,w-79,33),5,ui.card,255);
+        text(x+9,y+128,MONO,*local_name?ui.ink:ui.muted,*local_name?local_name:"page.html");
+        button(box(x+w-71,y+120,71,33),"Open",READER_PAGE,6,1);
+        if(local_status[0])text(x,y+167,SMALL,ui.muted,local_status);
+        return;
+    }
+    char location[55];
+    if(mode==LOCAL)fmt(location,sizeof location,"aster://home/%s",active_name[0]?active_name:"field-notes.html");
+    else copy(location,mode==HOME?"aster://start":page==9?"http://10.0.2.100/markup":page==2?"http://10.0.2.100/status":"http://10.0.2.100/",sizeof location);
+    text(x,y+85,SMALL,ui.muted,location);
+    Rect canvas=box(x,y+108,w,max(20,r.h-157));
+    fill(canvas,(mode==LOCAL&&!show_links)||mode==LAB_DOC?web.background:ui.card);
+    if(mode==LOCAL && show_links){
+        text(x+14,y+121,BOLD,ui.ink,"Local links");
+        if(!web.link_count)text(x+14,y+154,BODY,ui.muted,"No links to other Home HTML files.");
+        for(unsigned i=0;i<web.link_count;i++){
+            int row=y+147+(int)i*26;
+            if(row+24>=r.y+r.h-36)break;
+            char label[42];fmt(label,sizeof label,"%u. %s",i+1,web.links[i]);
+            button(box(x+14,row,min(w-28,270),24),label,READER_PAGE,16+(int)i,0);
+        }
+    }else{
+    const char *content=mode==HOME?"# Read without distractions\nOpen a Home HTML file or choose Example.\n\nO Open HTML   D Example   H Start\n1 Lab page   2 Status   3 Lab HTML   R Reload":
+                        mode==LOCAL||mode==LAB_DOC?web.body:
+                        mode==MOVING?"# Requesting lab document\nWaiting for the private HTTP service.":mode==READ?text_body:fault;
+    body_lines(canvas,content);
+    }
+    text(x,r.y+r.h-23,SMALL,ui.muted,mode==LOCAL?(local_status[0]?local_status:show_links?"1-8 Open link  /  Esc Close links  /  B Back":"L Links  /  B Back  /  R Reload  /  Offline"):
+         mode==LAB_DOC?"Private lab HTML  /  No active content":
+         mode==READ?"HTTP 200  /  Plain text  /  No public internet":"Offline documents  /  Private lab link is opt-in");
+}

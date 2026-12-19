@@ -1,0 +1,17 @@
+# What Aster12 Workshop can do
+
+| Feature | Status | What that means |
+|---|---|---|
+| x86-64 kernel and desktop | VM-tested | Aster boots its own kernel under QEMU with BIOS and UEFI. There is no Linux kernel in the guest. |
+| Local web documents | VM-tested | Open Home HTML files, render a small CSS subset, follow local links, go Back and Reload. No DOM script execution. |
+| Editor, Terminal, desktop preferences | VM-tested | Run code in the editor or terminal. Matte palettes and light/dark windows persist on Home. |
+| MicroPython, CPython | VM-tested | MicroPython in Core. CPython in Developer. The ports are not a guarantee that arbitrary Python packages or native wheels work. |
+| JavaScript, TypeScript, React | VM-tested samples | QuickJS terminal execution, TypeScript transformation and static React rendering in Studio/Developer. Not a web-browser JavaScript engine. |
+| C compiler | VM-tested in Aster | TinyCC builds a supported C program inside the guest, saves it on Builds, and can run it after reboot. |
+| Rust and C++ | VM-tested SDK binaries | Compile an SDK example on the build host, then run it on Aster. The guest compiler toolchains are not shipped. |
+| Storage and recovery | VM-tested on disposable disks | Home persistence and appearance reset were rechecked. The full draft-recovery matrix was run on 0.4.0. Home is not encrypted. |
+| Session lock | VM-tested | Optional passphrase for the current boot. F8 sets it and relocks after unlock; no persistent user accounts or disk encryption. |
+| Networking | Private lab only | The optional Reader fixture renders text and limited inert HTML from fixed local HTTP endpoints. It is off by default. |
+| Persistent sign-in, public browsing, production hardware support | Not supported | No persistent password accounts, public web/TLS stack, hardware-install certification or production security audit. |
+
+See [TESTED.txt](TESTED.txt) for exact profiles, commands and evidence. Build-time dependencies run on the host; Aster does not run a second OS to execute the guest applications.

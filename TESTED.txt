@@ -1,0 +1,49 @@
+ASTER12 WORKSHOP 0.4.2 | RELEASE CHECKS
+19 Dec 2026. x86-64 QEMU 10.0.13 with SeaBIOS and OVMF.
+Aster boots its own kernel inside the VM. No Linux guest or WSL.
+
+Native session lock
+- BIOS and UEFI: used synthetic passphrases to enroll and confirm, verified
+  a masked input field, rejected the wrong passphrase, observed the retry
+  delay, unlocked, and relocked without reenrollment.
+- Confirmed that normal desktop shortcuts did not open Terminal or the power
+  menu during the lock, and the original Home file survived both runs.
+- A fresh VM without hardware or virtual entropy refused enrollment. This
+  is a guest session lock, not a boot password, disk encryption, or protection
+  against the machine or VM owner. No actual user passwords were used.
+
+Exact local Developer media identity
+- BIOS ISO: 5fba24b05b6a9498c02de76bb79a4b2d533b4903fc86dd462c2cc7a9a2d11904
+- UEFI image: 2e31520f89a1d44e73f07d014fb73803e3e7de1dec25f92ddfddba3e338a38a6
+These boot media are not included. The identity does not claim builds on other
+hosts will be bit-for-bit identical.
+
+Native Reader and runtime
+- Both BIOS and UEFI fetched plaintext plus a bounded HTML/CSS page from
+  the fixed private loopback fixture. The guest rendered the fresh nonce
+  in HTML; it did not execute the fixture script. The plaintext endpoint
+  rejected the deliberately wrong response type, and default-off Reader
+  reported offline.
+- In the Developer guest, CPython 3.13.18 reported aster and ran the Code
+  editor example. MicroPython, QuickJS, TypeScript, static React and an
+  in-guest TinyCC compile were also checked. The saved C binary ran after
+  switching BIOS to UEFI. C++, C and Rust SDK binaries compiled on the build
+  host ran in the guest.
+- A fresh Core build from an extracted source candidate used pinned cached
+  source tarballs, not prior compiled objects. The normal launcher booted
+  it; F8 enrollment and unlock also passed at 192 MiB.
+- Host tests: 7 package-input, 9 launcher, 9 parser, 5 utility, 4 archive
+  checks and 4 static-site checks (38 total).
+
+Project site
+- Local static build and metadata test: relative assets, project-path canonical
+  and Open Graph URL, absolute sitemap, 4 build/configuration checks.
+- Headless Chromium at 1440, 390 and 320 pixels: image loaded, no horizontal
+  overflow, keyboard skip-link focus worked, and Build linked to its section.
+- Workflow YAML parsed and checked: manual trigger, _site artifact, separate
+  deploy permissions, and a default-branch deploy guard. It was not run on a
+  GitHub-hosted Actions runner. Nothing was uploaded to a public website.
+
+Not certified for physical installation, secure boot, persistent accounts,
+public web browsing, encrypted Home, or an in-guest Rust compiler.
+The separate website source license does not change the kernel license.

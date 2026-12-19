@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: GPL-2.0-only
+import contextlib
+import io
+import os
+from pathlib import Path
+import sys
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from run import state_disk, state_lock
+from home import V2, build, label
+
+class HomeTemplate(unittest.TestCase):
+    def setUp(self):
+        self.tmp=TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder=Path(self.tmp.name)
+        self.template=self.folder/"Workspace.disk"
+        self.template.write_bytes(build({}))
+    def create(self):
+        with state_lock(self.folder), contextlib.redirect_stdout(io.StringIO()):
+            return state_disk(self.folder,"Home",self.template,{V2:label(2)})
+    def test_creates_separate_state(self):
+        made=self.create()
+        self.assertEqual(made.read_bytes(),self.template.read_bytes())
+        self.assertEqual(made.stat().st_nlink,1)
+        self.assertNotEqual(made.stat().st_ino,self.template.stat().st_ino)
+    def test_preserves_existing_state(self):
+        out=self.folder/"Home.disk"
+        expected=build({"kept.txt":b"Keep me."})
+        out.write_bytes(expected)
+        self.assertEqual(self.create().read_bytes(),expected)
+        self.assertEqual(self.template.read_bytes(),build({}))
+    def test_refuses_invalid_existing_file(self):
+        out=self.folder/"Home.disk"
+        out.write_bytes(b"do not overwrite")
+        with self.assertRaises(ValueError): self.create()
+        self.assertEqual(out.read_bytes(),b"do not overwrite")
+    def test_refuses_linked_template_alias(self):
+        out=self.folder/"Home.disk"
+        os.link(self.template,out)
+        with self.assertRaises(ValueError): self.create()
+        self.assertEqual(self.template.read_bytes(),build({}))
+
+    def test_existing_valid_works_without_template(self):
+        out = self.create()
+        self.template.unlink()
+        self.assertEqual(self.create(), out)
+
+    def test_wrong_label_at_right_size_rejected(self):
+        out = self.folder / "Home.disk"
+        out.write_bytes(b"X" * V2)
+        with self.assertRaises(ValueError):
+            self.create()
+        self.assertEqual(out.stat().st_size, V2)
+
+    def test_failed_copy_never_publishes_partial_state(self):
+        def fail(src, dst, *_):
+            dst.write(src.read(128))
+            raise OSError("simulated write failure")
+        with patch("run.shutil.copyfileobj", side_effect=fail), self.assertRaises(OSError):
+            self.create()
+        self.assertFalse((self.folder / "Home.disk").exists())
+        self.assertEqual(list(self.folder.glob(".aster-state-*")), [])
+        self.assertTrue(self.create().is_file())
+
+    def test_one_launcher_at_a_time_and_reopen(self):
+        with state_lock(self.folder):
+            with self.assertRaises(ValueError):
+                self.create()
+            self.assertFalse((self.folder / "Home.disk").exists())
+        self.assertTrue(self.create().is_file())
+
+    def test_process_exit_releases_lock(self):
+        snippet = (
+            "import sys,time; from pathlib import Path; from run import state_lock;"
+            "\nwith state_lock(Path(sys.argv[1])):"
+            "\n print('locked',flush=True); time.sleep(20)"
+        )
+        env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "tools")}
+        child = subprocess.Popen([sys.executable, "-c", snippet, str(self.folder)],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True)
+        try:
+            self.assertEqual(child.stdout.readline().strip(), "locked")
+            with self.assertRaises(ValueError):
+                self.create()
+        finally:
+            child.terminate()
+            child.communicate(timeout=5)
+        self.assertTrue(self.create().is_file())
+
+if __name__=="__main__":
+    unittest.main()

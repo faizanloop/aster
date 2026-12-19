@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aster12 Workshop | An experimental native x86-64 OS</title>
+<meta name="description" content="Aster12 is an experimental x86-64 OS with its own kernel. Build it in QEMU, try Python and JavaScript, and explore its offline HTML/CSS Reader.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Aster12 boots its own kernel">
+<meta property="og:description" content="An experimental x86-64 desktop OS. Build it, boot it in QEMU, and follow a tested example.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Aster12 boots its own kernel">
+<meta name="twitter:description" content="An experimental x86-64 desktop OS with a QEMU quickstart and tested examples.">
+<!-- deployment metadata -->
+<meta name="theme-color" content="#e9e6db">
+<link rel="icon" href="assets/aster.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="shell mast">
+  <a class="brand" href="./" aria-label="Aster12 home"><img width="31" height="31" src="assets/aster.svg" alt=""> Aster12<span>Workshop</span></a>
+  <nav aria-label="Main navigation"><a href="#proof">What works</a><a href="#build">Build</a><a href="#limits">Limits</a></nav>
+</header>
+<main id="main" class="shell">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <p class="index"><span class="led"></span> 0.4.2 / QEMU DEVELOPER PREVIEW</p>
+      <h1 id="hero-title">Aster12 boots<br>its own kernel<span>.</span></h1>
+      <p class="lede">An experimental x86‑64 desktop operating system. Read local HTML, run Python from the editor, and compile a C utility inside the guest.</p>
+      <div class="actions"><a class="cta" href="#build">Build the preview <span aria-hidden="true">→</span></a><a class="secondary" href="#proof" data-source>See the tests <span aria-hidden="true">→</span></a></div>
+    </div>
+    <figure class="capture">
+      <div class="capture-top"><span><i></i> ASTER12 / GUEST FRAMEBUFFER</span><span>01 / READER</span></div>
+      <img src="assets/reader.png" width="1280" height="720" alt="Actual Aster12 desktop in QEMU with the offline Reader viewing the local Aster Field Guide">
+      <figcaption>Real v0.4.1 QEMU capture. The Reader is local and offline.</figcaption>
+    </figure>
+  </section>
+
+  <div class="signal" aria-label="Build facts"><span>01 / X86‑64</span><span>02 / BIOS + UEFI</span><span>03 / NO LINUX KERNEL IN GUEST</span></div>
+
+  <section class="section" id="proof" aria-labelledby="proof-title">
+    <div class="section-head"><p class="index">01 / VERIFIED CAPABILITIES</p><h2 id="proof-title">What runs in Aster</h2></div>
+    <div class="proof">
+      <dl class="journal">
+        <div><dt><span>01</span> Read local pages</dt><dd>The native Reader renders a small HTML and CSS subset. Follow Home links, go Back, or Reload. No scripts or remote assets are loaded.</dd></div>
+        <div><dt><span>02</span> Run and build code</dt><dd>Core includes MicroPython. Studio adds QuickJS and a TinyCC compiler. Developer adds CPython. Rust and C++ SDK examples are compiled on the build host and run in Aster.</dd></div>
+        <div><dt><span>03</span> Test your changes</dt><dd>Boot in QEMU, switch between BIOS and UEFI, and check that saved Home files and compiled C apps reopen.</dd></div>
+        <div><dt><span>04</span> Lock the session</dt><dd>F8 sets a temporary passphrase for this boot. The kernel blocks normal guest activity while locked.</dd></div>
+      </dl>
+      <figure class="capture compact">
+        <div class="capture-top"><span><i></i> ASTER12 / GUEST FRAMEBUFFER</span><span>02 / CODE</span></div>
+        <img src="assets/code.png" width="1280" height="720" alt="Actual Aster Code editor beside its terminal running a Python example and reporting the platform as aster" loading="lazy">
+        <figcaption>Developer profile, v0.4.1. CPython runs inside the guest.</figcaption>
+      </figure>
+    </div>
+  </section>
+  
+  <section class="section build" id="build" aria-labelledby="build-title">
+    <div class="section-head"><p class="index">02 / GET RUNNING</p><h2 id="build-title">Build, then boot.</h2><p>Use an x86‑64 Linux build host and QEMU. The source archive is not an installer; start with a fresh disposable VM state.</p></div>
+    <div class="commands"><p class="index">CORE PROFILE / HOST SHELL</p><pre><code>bash tools/workshop.sh core
+python3 tools/run.py --media media/workshop-core --lite --state ./workshop-state</code></pre><p>In Aster: press F1, open Reader, and press D for the local example. F8 opens the session lock setup.</p></div>
+  </section>
+  
+  <section class="section limits" id="limits" aria-labelledby="limits-title">
+    <div class="section-head"><p class="index">03 / SCOPE</p><h2 id="limits-title">A preview, not a daily driver.</h2></div>
+    <dl>
+      <div><dt>Can it browse the public web?</dt><dd>No. Reader opens local HTML and renders a fixed HTML page from an optional private HTTP fixture. General networking, TLS and a standards-based browser engine are not ready.</dd></div>
+      <div><dt>Can I install it on a physical computer?</dt><dd>This release is tested in QEMU, not certified for physical hardware. Do not attach real drives or use it for private data.</dd></div>
+      <div><dt>Does the lock protect my Home disk?</dt><dd>No. This is a temporary session lock; reboot clears it, and the Home disk is not encrypted. There are no password accounts.</dd></div>
+      <div><dt>Is Linux running underneath the desktop?</dt><dd>No Linux kernel runs inside the guest. Aster has its own x86‑64 kernel. Linux is one supported build host, and QEMU provides the virtual hardware used in testing.</dd></div>
+    </dl>
+  </section>
+</main>
+<footer class="shell foot"><strong>Aster12 / Workshop</strong><span>Source project • QEMU developer preview</span><a href="LICENSE">Site license</a><a href="#main">Back to content ↑</a></footer>
+</body>
+</html>
