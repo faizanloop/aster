@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 TITLE="Aster12 Workshop"
 DESCRIPTION="Experimental native x86-64 desktop operating system, tested in QEMU."
 ASSETS=("style.css","aster.svg","reader.png","code.png","site.js",
-        "scene-0.png","scene-1.png","scene-2.png")
+        "scene-0.png","scene-1.png","scene-2.png","scene-3.png")
 GUIDES={
     "testing.html": ("Test Aster12 in QEMU", "Build Core on Linux and verify BIOS and UEFI boot paths in disposable virtual machines."),
     "architecture.html": ("Aster12 OS architecture", "Follow the x86-64 boot process, native desktop renderer and application profiles.")

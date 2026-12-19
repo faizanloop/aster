@@ -22,13 +22,23 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 assert response.ok, name
                 assert page.evaluate("document.documentElement.scrollWidth") <= width, (name, width)
                 assert page.locator("h1").count() == 1
-            for n in (1, 2, 0):
+            for n in (1, 2, 3, 0):
                 view = page.locator("[data-view]").nth(n)
                 view.click()
                 assert view.get_attribute("aria-pressed") == "true"
                 assert page.locator("#full").get_attribute("href") == f"assets/scene-{n}.png"
                 page.locator("#scene").evaluate("img => img.decode()")
                 assert page.locator("#scene").evaluate("img => img.naturalWidth") == 1280
+            for profile in ("core", "studio", "developer"):
+                page.select_option("#profile", profile)
+                for firmware in ("UEFI", "BIOS"):
+                    page.select_option("#firmware", firmware)
+                    for mode in ("live", "check"):
+                        page.select_option("#mode", mode)
+                        commands = page.locator("#commands").text_content()
+                        assert f"workshop.sh {profile}\n" in commands
+                        assert f"media/workshop-{profile} --lite --{mode}" in commands
+                        assert ("--uefi --ovmf /usr/share/OVMF" in commands) == (firmware == "UEFI")
             page.locator("#copy").click()
             page.get_by_role("button", name="Copied", exact=True).wait_for(timeout=4000)
             assert page.evaluate("navigator.clipboard.readText()") == page.locator("#commands").text_content()

@@ -6,12 +6,13 @@
 extern long write(int, const void *, unsigned long);
 
 int main(int argc, char **argv) {
-    if (argc != 2 || argv[1][0] < '0' || argv[1][0] > '2' || argv[1][1])
+    if (argc != 2 || argv[1][0] < '0' || argv[1][0] > '3' || argv[1][1])
         return 2;
     W = 1280;
     H = 720;
     clip = box(0,0,W,H);
-    scene = argv[1][0] - '0';
+    int show_launcher = argv[1][0] == '3';
+    scene = show_launcher ? 1 : argv[1][0] - '0';
     dark = scene == 1;
     select_theme();
     system_info.store = STORED;
@@ -25,6 +26,12 @@ int main(int argc, char **argv) {
     window(WELCOME);
     topbar();
     dock();
+    if (show_launcher) {
+        menu = 1;
+        scope = SEARCH_APPS;
+        selected = 2;
+        launcher();
+    }
     for (int y=0; y<H; ++y)
         if (write(1, pixels+y*W, W*4) != W*4)
             return 1;

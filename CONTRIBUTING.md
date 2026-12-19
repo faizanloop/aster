@@ -39,6 +39,6 @@ Please combine results from a single machine into one report.
 ## Visual changes
 
 With ImageMagick, DejaVu, Pillow, Make, GCC and binutils, run
-`bash tools/preview_desktop.sh`. Compare the three 1280 × 720 images in
+`bash tools/preview_desktop.sh`. Compare the four 1280 × 720 images in
 `build/scene-*.png`. The tool uses a fixed date and simulated Home status.
 Check the real guest separately, including F7, high contrast and a reboot.

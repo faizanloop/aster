@@ -35,6 +35,7 @@
       <button aria-pressed="true" data-view="scene-0"><b></b>Stillwater</button>
       <button aria-pressed="false" data-view="scene-1"><b></b>Graphite</button>
       <button aria-pressed="false" data-view="scene-2"><b></b>Dune</button>
+      <button aria-pressed="false" data-view="scene-3">Launcher</button>
       <a id="zoom" href="assets/scene-0.png">Full size ↗</a>
     </div>
     <figure>
@@ -53,15 +54,35 @@
     </div>
   </section>
   <section id="build" class="split">
-    <div><p class="index">02 / Quickstart</p><h2>Boot Core.</h2>
+    <div><p class="index">02 / Quickstart</p><h2>Build and boot.</h2>
     <p>Start on x86-64 Linux with <a href="https://github.com/faizanloop/aster#build-and-boot">the build dependencies</a>. Use disposable state. The first build fetches pinned dependencies.</p>
     <a href="testing.html">Run both firmware checks →</a></div>
-    <div class="terminal"><div class="rail">Linux shell <button id="copy">Copy commands</button></div>
+    <div class="terminal">
+    <div id="config" hidden>
+      <div class="choices">
+        <label>Profile<select id="profile"><option value="core">Core</option><option value="studio">Studio</option><option value="developer">Developer</option></select></label>
+        <label>Firmware<select id="firmware"><option>BIOS</option><option>UEFI</option></select></label>
+        <label>Mode<select id="mode"><option value="live">Live desktop</option><option value="check">Boot check</option></select></label>
+      </div>
+      <p id="explain" aria-live="polite"></p>
+    </div>
+    <div class="rail">Linux shell <button id="copy">Copy commands</button></div>
     <pre><code id="commands">git clone https://github.com/faizanloop/aster.git
 cd aster
 bash tools/workshop.sh core
 python3 tools/run.py --media media/workshop-core --lite --live</code></pre>
-    <p>Live mode skips writable disks. <a href="https://github.com/faizanloop/aster/actions/workflows/boot-images.yml">Core build history ↗</a></p></div>
+    <p>Live mode skips writable disks. Boot checks use disposable state. <a href="https://github.com/faizanloop/aster/actions/workflows/boot-images.yml">Core build history ↗</a></p></div>
+  </section>
+  <section class="split" id="shortcuts">
+    <div><p class="index">Desktop / Keyboard</p><h2>Find it faster.</h2><p>On the development branch, open the launcher with Ctrl+K or F1. Press Tab to switch between All, Apps, Files and Actions.</p></div>
+    <dl class="keys">
+      <div><dt>Previous filter</dt><dd>Shift + Tab</dd></div>
+      <div><dt>Clear search</dt><dd>Ctrl + U</dd></div>
+      <div><dt>First or last result</dt><dd>Home / End</dd></div>
+      <div><dt>Jump seven results</dt><dd>PgUp / PgDn</dd></div>
+      <div><dt>Open selection</dt><dd>Enter</dd></div>
+      <div><dt>Dismiss launcher</dt><dd>Esc</dd></div>
+    </dl>
   </section>
   <section id="limits" class="split">
     <div><p class="index">03 / Scope</p><h2>Know the limits.</h2><p>Workshop is a developer preview for disposable virtual machines. Keep private files and physical drives out of the guest.</p></div>

@@ -1,5 +1,7 @@
 # Unreleased
 
+- Added launcher filters, result position, paging and Ctrl+K. Added a fourth host preview and a profile, firmware and mode selector for the QEMU quickstart.
+
 - Added a local BIOS and UEFI report tool, a contributor template and website guides.
 
 - Desktop backgrounds now render three layered landscapes. The dock distinguishes active and open windows by shape, and the clock has more space.

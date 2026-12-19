@@ -33,6 +33,18 @@ def main():
         home.write_bytes(build(payloads))
         opts["home"] = home
         with Guest(args.qemu, args.output.resolve(), "files-keyboard", **opts) as vm:
+            vm.key("ctrl-k")
+            vm.key("tab")
+            vm.key("tab")
+            vm.expect("files-scope", "Files   /   1 of 12", color=MUTED, font=2)
+            vm.key("end")
+            vm.expect("files-end", "Files   /   12 of 12", color=MUTED, font=2)
+            vm.type_text("page09")
+            vm.expect("files-narrow", "Files   /   1 of 1", color=MUTED, font=2)
+            vm.key("ctrl-u")
+            vm.key("tab")
+            vm.expect("actions-scope", "Actions   /   1 of 3", color=MUTED, font=2)
+            vm.key("esc")
             vm.key("f2")
             vm.expect("keyboard-hint", "Arrows to select a file", color=MUTED, font=0)
             vm.key("ret")

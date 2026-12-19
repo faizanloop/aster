@@ -80,3 +80,11 @@ figcaption{gap:2px;font-size:11px;padding:10px 5px}
 footer{font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none}}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;padding:18px}
+.choices label{color:var(--dim);font-size:13px}
+select{display:block;width:100%;font:inherit;font-size:15px;padding:10px 4px;margin-top:5px;background:#202d2e;color:var(--fg);border:1px solid #475855;border-radius:7px}
+#config{border-bottom:1px solid var(--line)}
+.keys,.keys dd{margin:0}
+.keys div{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:13px 0;gap:8px;font-size:15px}
+.keys dd{color:var(--mint);font:13px monospace;white-space:nowrap}
+@media(max-width:540px){.viewer .rail{display:grid;grid-template-columns:repeat(2,1fr)}.rail #zoom{grid-column:1/-1;margin:auto;padding:4px}}

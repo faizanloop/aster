@@ -13,6 +13,12 @@ Aster12 is an open-source x86-64 desktop operating system with its own kernel. B
 
 *Unreleased desktop design. A host fixture draws the native UI with sample state. Compare the [Reader](site/assets/reader.png) and [Code](site/assets/code.png) QEMU captures from 0.4.1.*
 
+## Launcher on main
+
+![Launcher filtered to Apps with Code selected, rendered on the host](site/assets/scene-3.png)
+
+Press **Ctrl+K** or **F1**. Use **Tab** or **Shift+Tab** to cycle through All, Apps, Files and Actions without losing your search. Files shows every Home document when the query is empty. Use **Ctrl+U** to clear the query, **Home/End** to jump to either end, **PgUp/PgDn** to move seven rows, **Enter** to open or **Esc** to cancel.
+
 ## First experiment
 
 After boot, press **F4** and run `app kit gcd 84 30`. Expect `gcd 6`. Run `py print(19*23)` and look for `437`. To inspect the path from source to output, start with [the C utility](sdk/workshop.c), then read [its host tests](tests/test_workshop.py) and [the guest checks](tests/vm_beta.py).
