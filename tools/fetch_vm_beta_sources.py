@@ -23,7 +23,7 @@ PORTS={
     "openssl_3.5.10.orig.tar.gz":"https://www.openssl.org/source/openssl-3.5.10.tar.gz",
     "sqlite-amalgamation-3550000.zip":"https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip",
     "xz-utils_5.8.5.orig.tar.xz":"https://deb.debian.org/debian/pool/main/x/xz-utils/xz-utils_5.8.5.orig.tar.xz",
-    "zlib.tar.gz":"https://zlib.net/fossils/zlib-1.3.2.tar.gz",
+    "zlib.tar.gz":"https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz",
     "quickjs.tar.xz":"https://bellard.org/quickjs/quickjs-2026-06-04.tar.xz",
 }
 TINY="tcc-3d75aa81765c1231b00a54249e3febb3619f0fb0.tar.gz"
