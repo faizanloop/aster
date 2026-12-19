@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "kernel.h"
+#include "frame_scan.h"
 #define FRAMES (3UL * 1024 * 1024 * 1024 / PAGE)
 #define FIRST (USER_LO / PAGE)
 #define HUGE (2UL * 1024 * 1024)
 #define RESERVE 1024U
 #define CACHE_BASE (DIRECT+0x100000000UL)
 #define BORROWED 0x200UL /* Read-only pack frame. Its owner is the volume cache. */
-static uint8_t freebits[FRAMES / 8];
+_Static_assert(FRAMES%64==0,"frame bitmap size");
+static uint64_t freebits[FRAMES/64];
+static uint64_t frame_bit(uint64_t frame){return UINT64_C(1)<<(frame%64);}
+static int frame_free(uint64_t frame){return !!(freebits[frame/64]&frame_bit(frame));}
 static uint64_t cursor = FIRST, ceiling = FIRST, volume_start, volume_end;
 static uint16_t cache_used[512];
 /* Compilers cannot consume the pages needed to open the editor, calculator
@@ -47,10 +51,10 @@ void memory_init(const BootInfo *boot) {
             a = FIRST;
         for (; a < z; a++)
             if(a*PAGE < DOWN(volume_start) || a*PAGE>=volume_end)
-                freebits[a / 8] |= 1 << (a % 8);
+                freebits[a/64]|=frame_bit(a);
     }
     for (unsigned i = FIRST; i < ceiling; i++)
-        if (freebits[i / 8] & (1 << (i % 8)))
+        if (frame_free(i))
             sys.free_pages++;
     sys.usable_pages = sys.free_pages;
     if (sys.free_pages < 6144)
@@ -107,23 +111,19 @@ void memory_init(const BootInfo *boot) {
 /* Leave frames for desktop, shell and editor even if a compiler runs out. */
 uint64_t page_alloc(void) {
     if(!sys.free_pages)return 0;
-    for (;;) {
-        if(cursor>=ceiling)cursor=FIRST;
-        if(!freebits[cursor/8]){cursor=(cursor|7)+1;continue;}
-        uint64_t i = cursor++;
-        if (freebits[i / 8] & (1 << (i % 8))) {
-            freebits[i / 8] &= ~(1 << (i % 8));
-            sys.free_pages--;
-            memset(physical(i * PAGE), 0, PAGE);
-            return i * PAGE;
-        }
-    }
+    uint64_t i=frame_next(freebits,FIRST,ceiling,cursor);
+    if(i==ceiling)panic("Frame bitmap/accounting mismatch");
+    cursor=i+1;
+    freebits[i/64]&=~frame_bit(i);
+    sys.free_pages--;
+    memset(physical(i*PAGE),0,PAGE);
+    return i*PAGE;
 }
 void page_release(uint64_t addr) {
     uint64_t i = (addr & MASK) / PAGE;
-    if (i < FIRST || i >= FRAMES || (freebits[i/8] & (1 << (i%8))) ||
+    if (i < FIRST || i >= FRAMES || frame_free(i) ||
         (i*PAGE>=DOWN(volume_start) && i*PAGE<volume_end)) panic("Invalid frame release");
-    freebits[i / 8] |= 1 << (i % 8);
+    freebits[i/64]|=frame_bit(i);
     sys.free_pages++;
 }
 static uint64_t *table(uint64_t page) { return physical(page & MASK); }

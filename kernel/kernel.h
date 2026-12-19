@@ -168,6 +168,7 @@ int tool_advance(void);
 void tool_exit(int);
 unsigned script_budget(void);
 void script_output(const char *,size_t);
+int script_output_full(void);
 void script_result(int);
 void block_init(void);
 void lab_init(void);

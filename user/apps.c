@@ -503,6 +503,12 @@ static void status_view(Rect b) {
     if (b.h >= 440)
         text(x, y + 24, SMALL, ui.muted, "Experimental build. Keep sensitive files elsewhere.");
 }
+static void appearance_row(int x, int y, int w, const char *name, const char *first,
+                           const char *second, int action, int chosen) {
+    text(x, y + 11, BODY, ui.ink, name);
+    button(box(x + w - 164, y, 80, 32), first, action, 0, !chosen);
+    button(box(x + w - 80, y, 80, 32), second, action, 1, chosen);
+}
 static void settings(Rect b) {
     if (system_tab) {
         status_view(b);
@@ -512,33 +518,30 @@ static void settings(Rect b) {
     text(x, y, HEADING, ui.ink, "Appearance");
     button(box(x + w - 128, y - 8, 128, 34), "System status", STATUS_TAB, 1, 0);
     const char *names[] = {"Stillwater", "Graphite", "Dune"};
+    const char *keys[] = {"1", "2", "3"};
     Color swatch[] = {0x233735, 0x292d35, 0x403932};
     int col = (w + 12) / 3;
     for (int i = 0; i < 3; i++) {
-        Rect r = box(x + i * col, y + 40, col - 12, 62);
-        int hover = hit(r, PALETTE, i);
-        roundbox(r, 11, i == scene ? ui.accent : hover ? ui.muted : ui.border, 255);
+        Rect r = box(x + i * col, y + 40, col - 12, 60);
+        int hover = hit(box(r.x, r.y, r.w, r.h + 24), PALETTE, i);
+        roundbox(r, 10, i == scene ? ui.accent : hover ? ui.muted : ui.border, 255);
         roundbox(box(r.x + 3, r.y + 3, r.w - 6, r.h - 6), 7, swatch[i], 255);
-        centered(r.x + r.w / 2, r.y + r.h + 13, BOLD, i == scene ? ui.accent : ui.muted, names[i]);
+        keycap(r.x + r.w - 8, r.y + 8, keys[i]);
+        centered(r.x + r.w / 2, r.y + r.h + 9, BOLD, i == scene ? ui.accent : ui.muted, names[i]);
     }
-    y += 129;
-    text(x, y + 12, BODY, ui.ink, "Window theme");
-    button(box(x + w - 242, y, 65, 34), "Reset", PALETTE, -1, 0);
-    button(box(x + w - 168, y, 80, 34), "Light", LIGHTDARK, 0, !dark);
-    button(box(x + w - 82, y, 82, 34), "Dark", LIGHTDARK, 1, dark);
-    row_line(x, y + 50, w);
-    y += 59;
-    subheading(x, y, "System");
-    char v[90];
-    fmt(v, sizeof v, "Aster 12  /  %s  /  x86-64", VERSION);
-    info_line(x, y + 32, w, "Kernel", v);
-    fmt(v, sizeof v, "%d x %d   /   32-bit", W, H);
-    info_line(x, y + 67, w, "Display", v);
-    info_line(x, y + 102, w, "Storage", store_label());
-    text(x,y+140,BODY,ui.muted,"Draft recovery   /   J");
-    button(box(x+w-142,y+130,142,32),system_info.store!=STORED || system_info.home_version!=2?
-           "Needs Home v2":system_info.journal_enabled?"On":"Off",
-           JOURNAL_TOGGLE,0,system_info.journal_enabled);
+    row_line(x, y + 130, w);
+    appearance_row(x, y + 141, w, "Window theme   /   L D", "Light", "Dark", LIGHTDARK, dark);
+    appearance_row(x, y + 181, w, "Contrast   /   C", "Standard", "High", CONTRAST, high_contrast);
+    int bottom = y + 221;
+    row_line(x, bottom, w);
+    text(x, bottom + 15, BODY, ui.muted, "Draft recovery   /   J");
+    button(box(x + w - 164, bottom + 4, 164, 32), system_info.store != STORED || system_info.home_version != 2 ?
+           "Needs Home v2" : system_info.journal_enabled ? "On" : "Off",
+           JOURNAL_TOGGLE, 0, system_info.journal_enabled);
+    if (b.h >= 319) {
+        text(x, bottom + 55, SMALL, ui.muted, "Contrast lasts for this session.");
+        button(box(x + w - 99, bottom + 44, 99, 31), "Reset   /   0", PALETTE, -1, 0);
+    }
 }
 void render_app(int app, Rect b) {
     switch (app) {

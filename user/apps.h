@@ -48,6 +48,7 @@ enum Action {
     CALC_KEY,
     PALETTE,
     LIGHTDARK,
+    CONTRAST,
     CONFIRM,
     CANCEL,
     POWER_OFF,
@@ -67,7 +68,7 @@ typedef struct {
 } Theme;
 extern Theme ui;
 extern int system_tab, tab_index, other_dirty;
-extern int dark, scene, modal, mouse_x, mouse_y;
+extern int dark, scene, high_contrast, modal, mouse_x, mouse_y;
 extern Window win[APPS];
 extern const char *titles[APPS];
 extern FileInfo directory[MAX_FILES];

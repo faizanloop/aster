@@ -35,6 +35,8 @@ static int printable(char ch) {
     return (ch >= 32 && ch <= 126) || ch == '\n';
 }
 
+int script_output_full(void){return script.used==REPLY_LEN-1;}
+
 void script_output(const char *s,size_t len){
     for(size_t i=0;i<len && script.used<REPLY_LEN-1;i++){
         char ch=s[i];

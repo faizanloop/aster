@@ -4,7 +4,7 @@
 |---|---|---|
 | x86-64 kernel and desktop | VM-tested | Aster boots its own kernel under QEMU with BIOS and UEFI. There is no Linux kernel in the guest. |
 | Local web documents | VM-tested | Open Home HTML files, render a small CSS subset, follow local links, go Back and Reload. No DOM script execution. |
-| Editor, Terminal, desktop preferences | VM-tested | Run code in the editor or terminal. Matte palettes and light/dark windows persist on Home. |
+| Editor, Terminal, desktop preferences | VM-tested | Run code in the editor or terminal. Matte palettes and light/dark windows persist on Home. Optional high contrast lasts until reboot. |
 | MicroPython, CPython | VM-tested | MicroPython in Core. CPython in Developer. The ports are not a guarantee that arbitrary Python packages or native wheels work. |
 | JavaScript, TypeScript, React | VM-tested samples | QuickJS terminal execution, TypeScript transformation and static React rendering in Studio/Developer. Not a web-browser JavaScript engine. |
 | C compiler | VM-tested in Aster | TinyCC builds a supported C program inside the guest, saves it on Builds, and can run it after reboot. |
@@ -15,3 +15,14 @@
 | Persistent sign-in, public browsing, production hardware support | Not supported | No persistent password accounts, public web/TLS stack, hardware-install certification or production security audit. |
 
 See [TESTED.txt](TESTED.txt) for exact profiles, commands and evidence. Build-time dependencies run on the host; Aster does not run a second OS to execute the guest applications.
+
+## Measuring the frame allocator
+
+The next-fit allocator scans the bitmap one 64-frame word at a time without changing frame selection, pool limits, or page zeroing. To compare the old scan with the new one on the same near-full bitmap:
+
+```sh
+gcc -O2 -std=c11 tests/frame_scan.c -o /tmp/aster-frame-scan
+/tmp/aster-frame-scan --bench
+```
+
+This measures bitmap search alone, not application startup, guest execution time, or boot speed. Do not compare raw times across different machines.

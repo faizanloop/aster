@@ -44,6 +44,8 @@ def verify():
             b.expect("02-runtime-status","CPython: installed" if args.cpython else "CPython: not installed",timeout=5)
             b.run("py print(19*23)","437","03-micropython",timeout=20)
             if args.cpython:
+                b.run("py3 print('text '*4000)","[output truncated]","03-output-bound",timeout=50)
+                b.run("py3 print('Ready',7*13)","Ready 91","03-output-reset",timeout=50)
                 b.run("py3 print('CPython '+__import__('sys').version.split()[0])","CPython 3.13.18","04-cpython",timeout=50)
                 b.run("py3 print(__import__('math').isqrt(123456789))","11111","05-cpython-stdlib",timeout=50)
                 b.run("py3 print(__import__('sys').platform)","aster","05-cpython-platform",timeout=50)

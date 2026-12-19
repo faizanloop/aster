@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-#include "apps.h"
+#include "appearance.h"
 Info system_info;
 Window win[APPS];
-int dark, scene, modal, mouse_x, mouse_y;
+int dark, scene, high_contrast, modal, mouse_x, mouse_y;
 Theme ui;
-static const Theme colors[] = {
-    {0xf1f3ef, 0xfafbf8, 0x1a2828, 0x4e605b, 0xcdd6ce, 0xe2ebe4, 0x17594c, 0xd9ebe1},
-    {0x141f23, 0x1b282c, 0xebf1ed, 0xa7b8b3, 0x36494a, 0x25393a, 0x9ed3bd, 0x263e39}};
+static void select_theme(void) {
+    ui = appearance_colors[high_contrast][dark];
+}
 const char *titles[APPS] = {"Welcome",    "Files",   "Code",   "Terminal",
                             "Calculator", "Monitor", "Settings", "Reader"};
 static const char *months[] = {"",        "January",  "February", "March",  "April",
@@ -286,12 +286,18 @@ void run_action(int code, int arg) {
     case CALC_KEY:
         calc_button(arg);
         break;
+    case CONTRAST:
+        high_contrast = !!arg;
+        select_theme();
+        break;
     case PALETTE:
     case LIGHTDARK: {
         int reset = code == PALETTE && arg < 0;
         int next_scene = code == PALETTE ? clamp(arg, 0, 2) : scene;
         dark = reset ? 0 : code == LIGHTDARK ? !!arg : dark;
-        ui = colors[dark];
+        if (reset)
+            high_contrast = 0;
+        select_theme();
         if (os(SYS_THEME, next_scene, dark) < 0)
             notify("Appearance could not be saved to disk");
         if (scene != next_scene) {
@@ -921,22 +927,20 @@ static void keys(int k, int mods) {
         request((mods & SHIFT) ? SAVE_COPY : SAVE_DOC, 0);
         return;
     }
-    if(top()==SETTINGS && !(mods&(CONTROL|ALT))){
-        int lower=k|32;
-        if(lower=='j'){run_action(JOURNAL_TOGGLE,0);return;}
-        if(lower=='l' || lower=='d'){run_action(LIGHTDARK,lower=='d');return;}
-        if(k>='1' && k<='3'){run_action(PALETTE,k-'1');return;}
-        if(k=='0'){run_action(PALETTE,-1);return;}
+    if (top() == SETTINGS) {
+        if (k == 9 && !(mods & (CONTROL | ALT))) {
+            system_tab = !system_tab;
+            return;
+        }
+        if (!system_tab) {
+            AppearanceCommand command = appearance_shortcut(k, mods, scene, high_contrast);
+            if (command.action != NONE) {
+                run_action(command.action, command.arg);
+                return;
+            }
+        }
     }
-    if (top() == SETTINGS && k == 9) {
-        system_tab = !system_tab;
-        return;
-    }
-    if (top() == SETTINGS && !system_tab && (k == K_LEFT || k == K_RIGHT))
-        run_action(PALETTE, (scene + (k == K_LEFT ? 2 : 1)) % 3);
-    else if (top() == SETTINGS && !system_tab && (k == 'd' || k == 'D'))
-        run_action(LIGHTDARK, !dark);
-    else if (top() >= 0)
+    if (top() >= 0)
         app_key(top(), k, mods);
 }
 static void handle(Event e) {
@@ -1021,7 +1025,7 @@ void _start(void) {
     clip = box(0, 0, W, H);
     scene = clamp(system_info.scene, 0, 2);
     dark = !!system_info.dark;
-    ui = colors[dark];
+    select_theme();
     mouse_x = W / 2;
     mouse_y = H / 2;
     landscape(scene);

@@ -15,13 +15,22 @@ static int write_arg(uint64_t ptr,const void *p,size_t n){
    one nonpreemptible syscall, including vectored requests. */
 enum { TRANSFER_LIMIT=1024*1024 };
 static uint8_t bounce[16384];
+static int captured_output(const Handle *h) {
+    return (h->flags&3) && !h->channel && !h->selector && (h->mode&FT_MASK)==FT_CHR
+        && (!strcmp(h->path,"/dev/stdout") || !strcmp(h->path,"/dev/stderr"));
+}
 static long io(int write,int fd,uintptr_t p,size_t n) {
     if(!fs_valid(fd))return -9;
     if(!n)return 0;
     if(n>TRANSFER_LIMIT)n=TRANSFER_LIMIT;
     if(!access_ok(p,n,!write))return -14;
+    int console=write && captured_output(fs_handle(fd));
     size_t total=0;
     while(total<n){
+        /* Both streams share a bounded capture buffer. Once saturated,
+           the rest of this *already validated* write is consumed without
+           copying discarded bytes into the supervisor bounce buffer. */
+        if(console && script_output_full())return n;
         size_t chunk=n-total;
         if(chunk>sizeof bounce)chunk=sizeof bounce;
         if(write && !copy_from_user(bounce,p+total,chunk))return -14;

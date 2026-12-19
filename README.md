@@ -76,7 +76,7 @@ write page.html <style>body{background:#f2f2ed;color:#263833;padding:24px}h1{col
 
 For a two-page demo, follow [the example setup](NATIVE-WEB.md#try-the-two-page-example). The Reader uses its own small C renderer in Aster's desktop process. [NATIVE-WEB.md](NATIVE-WEB.md) lists the supported HTML/CSS subset and its limits. The separate [isolated HTTP fixture](NETWORK-LAB.md) is retained for local networking tests. Neither mode is a public browser.
 
-**F7** opens Appearance. Use **1–3** for the three matte wallpapers, **L/D** for light/dark windows, and **0** to reset appearance without touching files. No background animations.
+**F7** opens Appearance. Use **1–3** for the three matte wallpapers, **L/D** for light/dark windows, and **0** to reset appearance without touching files. Press **C** or use the Appearance button for session-only high contrast; reboot returns to Standard. No background animations.
 
 ## Session lock and public project site
 
