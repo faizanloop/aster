@@ -14,7 +14,8 @@ SUFFIXES = {".S", ".c", ".h", ".cpp", ".java", ".js", ".json", ".jsx", ".mjs",
             ".ld", ".mak", ".py", ".rs", ".sh", ".ts", ".tsx", ".html", ".md", ".txt", ".cmd", ".css", ".svg"}
 SPECIAL = {"LICENSE", "Makefile", ".clang-format", ".gitattributes", ".gitignore",
            "ports/PYTHON-SHA256SUMS", "ports/SHA256SUMS", "ports/TOOL-SHA256SUMS",
-           "user/python/Makefile", "site/LICENSE", ".github/workflows/pages.yml"}
+           "user/python/Makefile", "site/LICENSE", ".github/workflows/pages.yml",
+           ".github/workflows/boot-images.yml", ".github/workflows/developer-runtime.yml"}
 REQUIRED = {"README.md", "LICENSE", "FEATURES.md", "TESTED.txt", "RELEASING.md",
             "tests/web_guest.py", "kernel/main.c", "tools/workshop.sh",
             "site/index.html", ".github/workflows/pages.yml", "CODE_OF_CONDUCT.md"}

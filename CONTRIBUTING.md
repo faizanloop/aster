@@ -1,5 +1,7 @@
 # Contributing
 
+Before participating, read the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 1. Read [FEATURES.md](FEATURES.md) and choose one contained change.
 2. On an x86-64 Linux build host, run `bash tools/workshop.sh core` from a clean checkout. See [README.md](README.md) for dependencies.
 3. Run `bash tools/verify_workshop.sh core ./core-evidence` with QEMU and matched OVMF firmware. Use the corresponding Studio or Developer profile if testing one of the extra runtimes.

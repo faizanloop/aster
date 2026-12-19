@@ -58,6 +58,8 @@ This supports small offline experiments, not everyday use on a physical PC. Ther
 
 ## Run the release checks
 
+GitHub runs Core checks on pull requests and pushes to `main`. [Developer runtime verification](https://github.com/faizanloop/aster/actions/workflows/developer-runtime.yml) covers supported CPython, QuickJS, TypeScript, React, and TinyCC examples on relevant code changes. Read the run summary for the commit you plan to use; the workflow is not a promise of arbitrary package or app compatibility.
+
 ```sh
 bash tools/verify_workshop.sh core ./core-evidence
 ```

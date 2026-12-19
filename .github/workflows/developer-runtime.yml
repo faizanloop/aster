@@ -1,0 +1,57 @@
+name: Verify Aster12 Developer runtimes
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - boot/**
+      - include/**
+      - kernel/**
+      - ports/**
+      - sdk/**
+      - tests/**
+      - tools/**
+      - user/**
+      - Makefile
+      - .github/workflows/developer-runtime.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aster12-developer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  developer:
+    name: Developer / CPython, JavaScript, TinyCC and SDK apps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      JOBS: '2'
+      PORT_JOBS: '2'
+      OVMF_DIR: /usr/share/OVMF
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up the bundler toolchain
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install build and emulator dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential binutils curl fonts-dejavu-core perl \
+            python3-pil qemu-system-x86 ovmf rustc unzip xz-utils zlib1g-dev
+      - name: Build the Developer profile from checked sources
+        run: |
+          export PATH="/usr/bin:$PATH"
+          bash tools/workshop.sh developer
+      - name: Run code and test persistence in native Aster guests
+        run: |
+          export PATH="/usr/bin:$PATH"
+          bash tools/verify_workshop.sh developer ci-developer
