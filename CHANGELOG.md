@@ -1,5 +1,10 @@
 # Unreleased
 
+- Added a local BIOS and UEFI report tool, a contributor template and website guides.
+
+- Desktop backgrounds now render three layered landscapes. The dock distinguishes active and open windows by shape, and the clock has more space.
+- Release verification covers Core, Studio and Developer on BIOS and UEFI. See RELEASING.md for the required evidence.
+
 - In Files, press **/** to jump to a filename prefix, regardless of capitalization. A match highlights the document without opening or changing it.
 - Floating Appearance fits its controls in a shorter panel. System Status keeps its taller layout, and changing tabs preserves snapped or maximized windows.
 

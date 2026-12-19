@@ -1,6 +1,6 @@
 # Aster12 Workshop
 
-> Experimental x86-64 desktop OS running its own kernel in QEMU. Source build required.
+> Experimental x86-64 desktop OS running its own kernel in QEMU. Core can be built from source or obtained from a successful main workflow when its artifact is available.
 
 - Start with the Core build profile. Use disposable Home and Builds disks.
 - Native Reader opens local HTML with limited CSS and plain Home links. The optional HTTP fixture can send a fixed page for native rendering; this is not a public web browser.

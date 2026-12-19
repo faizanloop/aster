@@ -77,6 +77,28 @@ class StaticSite(unittest.TestCase):
             if href.startswith("assets/"): self.assertTrue((out/href).is_file())
             if tag=="img": self.assertIn("alt",a)
 
+    def test_guides_and_preview_assets(self):
+        out=self.target()
+        base="https://example.github.io/aster/"
+        build(out,base,"https://github.com/example/aster")
+        urls=[node[0].text for node in ElementTree.parse(out/"sitemap.xml").getroot()]
+        self.assertEqual(set(urls),{base,base+"testing.html",base+"architecture.html"})
+        for name in ("testing.html","architecture.html"):
+            page=Page((out/name).read_text())
+            self.assertEqual(page.ld["url"],base+name)
+            self.assertEqual(page.ld["@type"],"TechArticle")
+            self.assertIn(base+name,(out/"llms.txt").read_text())
+            for tag,a in page.links:
+                path=a.get("href") or a.get("src")
+                if path.startswith("#"):
+                    self.assertIn(path[1:],page.ids)
+                elif not path.startswith("https:"):
+                    self.assertTrue((out/path.split("#")[0]).exists(),path)
+        for n in range(3):
+            data=(out/"assets"/f"scene-{n}.png").read_bytes()
+            self.assertEqual(int.from_bytes(data[16:20],"big"),1280)
+            self.assertEqual(int.from_bytes(data[20:24],"big"),720)
+
     def test_root_robots_points_at_sitemap(self):
         out=self.target()
         build(out,"https://aster.example")

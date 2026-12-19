@@ -12,14 +12,15 @@ ROOT = "Aster12"
 DIRECTORIES = {"boot", "include", "kernel", "ports", "sdk", "tests", "tools", "user", "examples", "site"}
 SUFFIXES = {".S", ".c", ".h", ".cpp", ".java", ".js", ".json", ".jsx", ".mjs",
             ".ld", ".mak", ".py", ".rs", ".sh", ".ts", ".tsx", ".html", ".md", ".txt", ".cmd", ".css", ".svg"}
-SPECIAL = {"LICENSE", "Makefile", ".clang-format", ".gitattributes", ".gitignore",
+SPECIAL = {".github/ISSUE_TEMPLATE/boot-report.md", "LICENSE", "Makefile", ".clang-format", ".gitattributes", ".gitignore",
            "ports/PYTHON-SHA256SUMS", "ports/SHA256SUMS", "ports/TOOL-SHA256SUMS",
            "user/python/Makefile", "site/LICENSE", ".github/workflows/pages.yml",
            ".github/workflows/boot-images.yml", ".github/workflows/developer-runtime.yml"}
 REQUIRED = {"README.md", "LICENSE", "FEATURES.md", "TESTED.txt", "RELEASING.md",
             "tests/web_guest.py", "kernel/main.c", "tools/workshop.sh",
             "site/index.html", ".github/workflows/pages.yml", "CODE_OF_CONDUCT.md"}
-SCREENSHOTS = {"site/assets/reader.png", "site/assets/code.png"}
+SCREENSHOTS = {"site/assets/reader.png", "site/assets/code.png",
+               "site/assets/scene-0.png", "site/assets/scene-1.png", "site/assets/scene-2.png"}
 FORBIDDEN = {".git", "build", "vendor", "media", "node_modules", "__pycache__", "trust"}
 
 
@@ -46,7 +47,7 @@ def verify(path):
                 raise ValueError(f"Repeated archive path: {member.filename!r}")
             seen.add(lower)
             if member.is_dir():
-                if name in (".github",".github/workflows"):
+                if name in (".github",".github/workflows",".github/ISSUE_TEMPLATE"):
                     continue
                 if len(parts)>1 and (parts[1] not in DIRECTORIES or any(
                         p.startswith(".") or p.casefold() in FORBIDDEN for p in parts[1:])):

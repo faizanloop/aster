@@ -1,10 +1,23 @@
-# Aster12 Workshop 0.4.2
+# Aster12 OS · Workshop
 
-Aster12 is an experimental x86-64 desktop OS with its **own kernel**. Workshop adds a native local HTML/CSS Reader with local-file links, Back and Reload, compact appearance settings, a native session lock, compiled utilities and a safer one-launcher-per-state workflow. No second kernel or compatibility VM is included. It is a QEMU developer preview, not a replacement for a production desktop or a physical-PC installer.
+[![Core boot workflow](https://github.com/faizanloop/aster/actions/workflows/boot-images.yml/badge.svg?branch=main)](https://github.com/faizanloop/aster/actions/workflows/boot-images.yml)
+[![Runtime profiles](https://github.com/faizanloop/aster/actions/workflows/developer-runtime.yml/badge.svg?branch=main)](https://github.com/faizanloop/aster/actions/workflows/developer-runtime.yml)
 
-[Project website](https://faizanloop.github.io/aster/) · [Report an issue](https://github.com/faizanloop/aster/issues)
+Aster12 is an open-source x86-64 desktop operating system with its own kernel. Boot it in QEMU, open a local HTML guide, write Python and build a small C utility in the Studio or Developer guest.
 
-See [the feature matrix](FEATURES.md) for tested capabilities and limits, and [the release checklist](RELEASING.md) before publishing.
+**0.4.2 developer preview** · BIOS and UEFI · Disposable VMs only · No physical installer
+
+[Project site](https://faizanloop.github.io/aster/) · [Build Core](#build-and-boot) · [Test a boot](CONTRIBUTING.md) · [Feature matrix](FEATURES.md) · [Release evidence](TESTED.txt) · [Safety](SECURITY.md)
+
+![Native Aster desktop with the Welcome window over Stillwater](site/assets/scene-0.png)
+
+*Unreleased desktop design. A host fixture draws the native UI with sample state. Compare the [Reader](site/assets/reader.png) and [Code](site/assets/code.png) QEMU captures from 0.4.1.*
+
+## First experiment
+
+After boot, press **F4** and run `app kit gcd 84 30`. Expect `gcd 6`. Run `py print(19*23)` and look for `437`. To inspect the path from source to output, start with [the C utility](sdk/workshop.c), then read [its host tests](tests/test_workshop.py) and [the guest checks](tests/vm_beta.py).
+
+See the [release checklist](RELEASING.md) and [maintenance guide](MAINTENANCE.md) for what a passing check covers.
 
 > **Build credit:** Maintainer Faizan Ahmed credits ChatGPT 6.3 Astra in Codex for the original Aster12 build, with further development and testing through ChatGPT Dots.
 
@@ -58,7 +71,7 @@ This supports small offline experiments, not everyday use on a physical PC. Ther
 
 ## Run the release checks
 
-GitHub runs Core checks on pull requests and pushes to `main`. [Developer runtime verification](https://github.com/faizanloop/aster/actions/workflows/developer-runtime.yml) covers supported CPython, QuickJS, TypeScript, React, and TinyCC examples on relevant code changes. Read the run summary for the commit you plan to use; the workflow is not a promise of arbitrary package or app compatibility.
+GitHub runs Core checks on pull requests and pushes to `main`. [Studio and Developer verification](https://github.com/faizanloop/aster/actions/workflows/developer-runtime.yml) covers supported CPython, QuickJS, TypeScript, React, and TinyCC examples on relevant code changes. Read the run summary for the commit you plan to use; the workflow is not a promise of arbitrary package or app compatibility.
 
 ```sh
 bash tools/verify_workshop.sh core ./core-evidence
@@ -76,7 +89,7 @@ write page.html <style>body{background:#f2f2ed;color:#263833;padding:24px}h1{col
 
 For a two-page demo, follow [the example setup](NATIVE-WEB.md#try-the-two-page-example). The Reader uses its own small C renderer in Aster's desktop process. [NATIVE-WEB.md](NATIVE-WEB.md) lists the supported HTML/CSS subset and its limits. The separate [isolated HTTP fixture](NETWORK-LAB.md) is retained for local networking tests. Neither mode is a public browser.
 
-**F7** opens Appearance. Use **1–3** for the three matte wallpapers, **L/D** for light/dark windows, and **0** to reset appearance without touching files. Press **C** or use the Appearance button for session-only high contrast; reboot returns to Standard. No background animations.
+**F7** opens Appearance. Use **1–3** for the three landscape wallpapers, **L/D** for light/dark windows, and **0** to reset appearance without touching files. Press **C** or use the Appearance button for session-only high contrast; reboot returns to Standard. No background animations.
 
 ## Session lock and public project site
 

@@ -1,0 +1,20 @@
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
+<p class="index">Field guide / Core</p>
+<h1>Test Aster12 in QEMU</h1>
+<p>Use a fresh checkout on x86-64 Linux. The checks boot disposable VMs with BIOS and UEFI. Keep real drives and personal data out of the guest.</p>
+<h2>1. Build Core</h2>
+<p>Install GCC, G++, binutils, Make 4.3+, Rust, Python 3.12+, Pillow, DejaVu, curl, Git, QEMU x86-64 and OVMF. See <a href="https://github.com/faizanloop/aster/blob/main/.github/workflows/boot-images.yml">the Ubuntu build recipe</a> for package names.</p>
+<pre><code>git clone https://github.com/faizanloop/aster.git
+cd aster
+bash tools/workshop.sh core</code></pre>
+<h2>2. Check both boot paths</h2>
+<pre><code>python3 tools/boot_report.py --profile core --ovmf /usr/share/OVMF</code></pre>
+<p>Use the folder containing your matched OVMF firmware files. Read both result lines. If one fails, run the launcher directly for local diagnostics. For BIOS omit the last two options.</p>
+<pre><code>python3 tools/run.py --media media/workshop-core --lite --check --uefi --ovmf /usr/share/OVMF</code></pre>
+<h2>3. Try an application</h2>
+<pre><code>python3 tools/run.py --media media/workshop-core --lite --live</code></pre>
+<p>Press F4 and enter <code>app kit gcd 84 30</code>. Look for <code>gcd 6</code>. Then run <code>py print(19*23)</code> and check for <code>437</code>. Live mode skips writable disks.</p>
+<h2>4. Share a result</h2>
+<p>Review the JSON locally. It contains image hashes, the checkout revision when available, QEMU version and check outcomes. Add your Linux distribution and what you observed. Search existing reports before opening a new one. Keep private paths, raw logs, secrets and disk images out of public issues.</p>
+<p><a href="https://github.com/faizanloop/aster/issues?q=is%3Aissue+boot">Find earlier reports ↗</a></p>
+<a class="cta" href="https://github.com/faizanloop/aster/issues/new?template=boot-report.md">Report a boot result ↗</a>

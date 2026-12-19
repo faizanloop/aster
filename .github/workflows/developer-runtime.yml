@@ -1,10 +1,14 @@
-name: Verify Aster12 Developer runtimes
+name: Verify Aster12 profiles
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
+    tags: ["v*"]
     paths:
+      - site/**
       - boot/**
       - include/**
       - kernel/**
@@ -24,10 +28,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  developer:
-    name: Developer / CPython, JavaScript, TinyCC and SDK apps
+  browser:
+    name: Site / Chrome desktop and mobile widths
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check generated pages and gallery controls
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          python -m pip install playwright==1.51.0
+          python tools/build_site.py --output _site --base-url https://faizanloop.github.io/aster/ --repo-url https://github.com/faizanloop/aster
+          python tests/site_browser.py
+  developer:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON((github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && '["core","studio","developer"]' || '["studio","developer"]') }}
+    name: ${{ matrix.profile }} / BIOS + UEFI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
     env:
       JOBS: '2'
       PORT_JOBS: '2'
@@ -47,11 +70,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential binutils curl fonts-dejavu-core perl \
             python3-pil qemu-system-x86 ovmf rustc unzip xz-utils zlib1g-dev
-      - name: Build the Developer profile from checked sources
+      - name: Build and verify both firmware paths
+        env:
+          PROFILE: ${{ matrix.profile }}
         run: |
           export PATH="/usr/bin:$PATH"
-          bash tools/workshop.sh developer
-      - name: Run code and test persistence in native Aster guests
-        run: |
-          export PATH="/usr/bin:$PATH"
-          bash tools/verify_workshop.sh developer ci-developer
+          bash tools/check_profile.sh "$PROFILE"
+          cat "ci-$PROFILE/verified.txt" >> "$GITHUB_STEP_SUMMARY"
