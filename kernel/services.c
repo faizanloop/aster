@@ -35,6 +35,7 @@ static int printable(char ch) {
     return (ch >= 32 && ch <= 126) || ch == '\n';
 }
 
+static const char truncated[]="\n[output truncated]";
 int script_output_full(void){return script.used==REPLY_LEN-1;}
 
 void script_output(const char *s,size_t len){
@@ -49,10 +50,7 @@ void script_result(int status){
     memset(script.src, 0, sizeof script.src);
     if(!status && *script.export && !tool_export(script.export,script.src))
         status=1;
-    if(script.used==REPLY_LEN-1){
-        const char note[]="\n[output truncated]";
-        memcpy(script.out+REPLY_LEN-sizeof note,note,sizeof note);
-    }
+    if(script_output_full())memcpy(script.out+REPLY_LEN-sizeof truncated,truncated,sizeof truncated);
     if(script.used && script.out[script.used-1]=='\n')script.out[--script.used]=0;
     if(!*script.out)copy(script.out,status?"Program error":"Done (no output)",REPLY_LEN);
     script.status=status;
@@ -61,22 +59,31 @@ void script_result(int status){
     tool_end();
     tasks[script.owner].wake = 0;
 }
+/* Preserve the final kernel diagnostic even when stdout consumed the whole
+   capture buffer. Reserve one byte to avoid the normal truncation marker. */
+static void script_notice(const char *msg){
+    size_t len=strlen(msg);
+    if(len>REPLY_LEN-sizeof truncated-3)len=REPLY_LEN-sizeof truncated-3;
+    if(script.used+len+1>REPLY_LEN-2){
+        script.used=REPLY_LEN-2-len-sizeof truncated;
+        script_output(truncated,sizeof truncated-1);
+    }
+    if(script.used && script.out[script.used-1]!='\n')script_output("\n",1);
+    script_output(msg,len);
+}
 void script_finish(uint64_t ptr, int status) {
     if(status==2) {
         char msg[72];
         fmt(msg,sizeof msg,"Time limit reached (%u seconds of CPU).",script_budget()/HZ);
-        script_output(msg,strlen(msg));
+        script_notice(msg);
     }else if(status==4){
-        const char *msg="Stopped by user.";
-        script_output(msg,strlen(msg));
-    }else if(!ptr || !access_ok(ptr,1,false)){
-        const char *msg="Program stopped. The desktop is still running.";
-        script_output(msg,strlen(msg));
-        status=3;
+        script_notice("Stopped by user.");
     }else{
         int n=user_string(incoming.text,ptr,REPLY_LEN);
-        if(n==-14)status=3;
-        else script_output(incoming.text,n<0?REPLY_LEN:n);
+        if(n==-14){
+            script_notice("Program stopped (invalid output buffer).");
+            status=3;
+        }else script_output(incoming.text,n<0?REPLY_LEN:n);
         memset(incoming.text,0,REPLY_LEN);
     }
     script_result(status);
@@ -188,9 +195,13 @@ static void select_document(unsigned index,const NoteView *view){
         memset(parked+index,0,sizeof parked[index]);
     }else spawn(EDITOR);
 }
-void service_fault(int id) {
-    if (runner_id(id))
-        script_finish(0, 3);
+void service_fault(int id, const char *reason) {
+    if (runner_id(id)) {
+        char msg[96];
+        fmt(msg,sizeof msg,"Program stopped (%s).",reason);
+        script_notice(msg);
+        script_result(3);
+    }
     if (id == EDITOR) {
         /* The scheduler will release the current address space on switch. */
         note.phase = IDLE;

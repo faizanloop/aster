@@ -5,12 +5,20 @@ cd "$(dirname "$0")/.."
 want_python=0
 want_dev=0
 out=media/beta
+owner=()
 while (($#)); do
   case "$1" in
     --cpython) want_python=1 ;;
     --dev) want_dev=1 ;;
+    --owner)
+      if [[ $# -lt 2 || ${#owner[@]} != 0 || ! -f $2 || -L $2 ]]; then
+        echo "Pass --owner once with a regular Ed25519 public key file" >&2
+        exit 2
+      fi
+      owner=(--owner "$2")
+      shift ;;
     --out) [[ $# -ge 2 && -n $2 ]] || { echo "--out needs a directory" >&2; exit 2; }; out=$2; shift ;;
-    *) printf 'Usage: %s [--cpython] [--dev] [--out DIR]\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s [--cpython] [--dev] [--owner OWNER.pub] [--out DIR]\n' "$0" >&2; exit 2 ;;
   esac
   shift
 done
@@ -38,7 +46,7 @@ if [[ $want_dev == 1 ]]; then
   cp -r build/ports/tree/usr/lib/tcc "$lab/tree/usr/lib/"
   cp build/ports/tree/usr/lib/*.a build/ports/tree/usr/lib/*.o "$lab/tree/usr/lib/"
 fi
-python3 tools/pack.py "$lab/tree" "$lab/Apps.pack"
+python3 tools/pack.py "$lab/tree" "$lab/Apps.pack" "${owner[@]}"
 k=$(python3 tools/disk.py --build-dir "$lab" --out "$lab" --chunks)
 p=$(python3 tools/disk.py --build-dir "$lab" --out "$lab" --pack-chunks)
 "${CC:-gcc}" -m32 "-DKERNEL_CHUNKS=$k" "-DPACK_CHUNKS=$p" -c boot/boot.S -o "$lab/boot.o"

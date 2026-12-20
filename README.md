@@ -3,15 +3,36 @@
 [![Core boot workflow](https://github.com/faizanloop/aster/actions/workflows/boot-images.yml/badge.svg?branch=main)](https://github.com/faizanloop/aster/actions/workflows/boot-images.yml)
 [![Runtime profiles](https://github.com/faizanloop/aster/actions/workflows/developer-runtime.yml/badge.svg?branch=main)](https://github.com/faizanloop/aster/actions/workflows/developer-runtime.yml)
 
-Aster12 is an open-source x86-64 desktop operating system with its own kernel. Boot it in QEMU, open a local HTML guide, write Python and build a small C utility in the Studio or Developer guest.
+Aster12 is an open-source x86-64 desktop operating system with its own kernel. Boot it in QEMU, read selected HTTPS pages, view images, play short silent videos and run owner-signed apps. Studio and Developer can also compile small C programs inside the guest.
 
-**0.4.2 developer preview** · BIOS and UEFI · Disposable VMs only · No physical installer
+**Development branch after 0.4.2** · BIOS and UEFI · Disposable VMs only · No physical installer
 
 [Project site](https://faizanloop.github.io/aster/) · [Build Core](#build-and-boot) · [Test a boot](CONTRIBUTING.md) · [Feature matrix](FEATURES.md) · [Release evidence](TESTED.txt) · [Safety](SECURITY.md)
 
 ![Native Aster desktop with the Welcome window over Stillwater](site/assets/scene-0.png)
 
 *Unreleased desktop design. A host fixture draws the native UI with sample state. Compare the [Reader](site/assets/reader.png) and [Code](site/assets/code.png) QEMU captures from 0.4.1.*
+
+## Try the new Reader and app tools
+
+Start with [Build and boot](#build-and-boot). All three profiles support the new Reader. Normal boots stay offline. To try one public page and a short MP4, use a host with current CA certificates and FFmpeg with the `fd` input protocol.
+
+```sh
+python3 tools/run.py --media media/workshop-core --lite --live \
+  --web-page 'https://example.com/' \
+  --web-media 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'
+```
+
+Press **F1**, type **Web** and press **Enter**, then **1** to read the page. Press **M**, pick the clip and press **Enter**. **Space** pauses or resumes playback, **Left/Right** seek and **F10** maximizes Reader. Omit the media option for a text-only session.
+
+| Task | Where to start |
+|---|---|
+| [Read a page](docs/WEB.md) | The host verifies HTTPS and extracts text from up to eight exact addresses you chose at launch. Reader shows the address and supports Back and Reload. |
+| [Preview local images and clips](docs/MEDIA.md) | Run `python3 tools/media.py create Library.disk photo.jpg clip.mp4`, then add `--library Library.disk` to the launcher. Search for **Media** with F1. |
+| [Install and update signed apps](docs/APPS.md) | Enroll an owner public key at build time, inspect the SDK app, sign an application disk on the host and attach it with `--programs`. Search with `apps TEXT` and inspect permissions with `appinfo NAME` in Terminal. |
+| [Run code and diagnose a stop](docs/EXECUTION.md) | The kernel validates ELF layouts and enforces separate code and data permissions. A stopped job reports a reason and frees the runner for another command. |
+
+Only use trusted public files. The host converts media to a read-only library before boot. Aster has no streaming player, audio output, browser JavaScript or website sign-in. See [security and recovery](SECURITY.md) and [development checks](docs/VERIFICATION.md).
 
 ## Launcher on main
 
@@ -29,7 +50,7 @@ See the [release checklist](RELEASING.md) and [maintenance guide](MAINTENANCE.md
 
 ## Build and boot
 
-Use x86-64 Linux with GCC/G++, GNU binutils, GNU Make 4.3+, Rust, Python 3.12+, Pillow, DejaVu fonts, curl, QEMU x86-64 and OVMF. This archive only contains source. It contains no keys, firmware, third-party binaries, VM disks or generated build outputs.
+Use x86-64 Linux with GCC/G++, GNU binutils, GNU Make 4.3+, Rust, Python 3.12+, Pillow, DejaVu fonts, curl, QEMU x86-64 and OVMF. App signing and its tests use OpenSSL 3. Importing clips requires FFmpeg with the `fd` protocol. This archive only contains source. It contains no keys, firmware, third-party binaries, VM disks or generated build outputs.
 
 ```sh
 bash tools/workshop.sh core
@@ -103,7 +124,7 @@ Press **F8** to set and confirm a temporary passphrase. It locks this session, n
 
 ## Security boundary
 
-The launcher defaults to networking off, labels/preflights the virtual disks, and takes an OS-backed lock for the lifetime of a launch. The local Reader does not execute embedded scripts or load remote resources. Aster still boots a single desktop without an account password. The optional in-session lock does not encrypt Home or protect it from the host. [Public web browsing remains a roadmap item](BROWSER-ROADMAP.md). Do not enter real credentials or use production data in this preview.
+The launcher defaults to networking off, labels/preflights the virtual disks, and takes an OS-backed lock for the lifetime of a launch. The local Reader does not execute embedded scripts or load remote resources. Aster still boots a single desktop without an account password. The optional in-session lock does not encrypt Home or protect it from the host. [General web browsing remains a roadmap item](BROWSER-ROADMAP.md). The optional HTTPS service and media importer run with your host privileges. Do not enter real credentials or use production data in this preview.
 
 ## Good public demo
 

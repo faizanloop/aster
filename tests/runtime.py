@@ -40,6 +40,28 @@ def interactive(v):
     v.run('js console.log("recovered", 921*9)', "recovered 8289", "after-input-cancel")
 
 
+def execution(vm):
+    vm.run("run vm.c", "resize verified 210", "vm-c")
+    vm.run("run priv.c", "checked 5 invalid spans", "priv-c")
+    vm.run('cc int main(void){__asm__("ud2");return 0;}',
+           "Program stopped (invalid instruction)", "trap", 3)
+    vm.run('js console.log("after traps",Math.trunc(Math.sqrt(741321)))',
+           "after traps 861", "after-traps")
+
+
+def execution_on(qemu, out, tmp, media):
+    programs = ROOT / "tests/programs"
+    initial = home.build({name: (programs / name).read_bytes() for name in ("vm.c", "priv.c")})
+    disk = tmp / "Execution.disk"
+    disk.write_bytes(initial)
+    with Guest(qemu, out, "execution", ram=256, cpu="max", home=disk,
+               iso=media / "Aster12.iso", boot_timeout=120) as vm:
+        vm.key("f4")
+        execution(vm)
+        vm.poweroff()
+    check(disk.read_bytes() == initial, "Memory checks and recovery left Home unchanged")
+
+
 def cases(qemu, ovmf, out, tmp, tools):
     programs = {p.name:p.read_bytes() for p in sorted((ROOT / "tests/programs").iterdir())
                 if p.is_file() and p.suffix in (".py", ".c", ".cpp", ".java", ".rs", ".js")}
@@ -59,15 +81,11 @@ def cases(qemu, ovmf, out, tmp, tools):
             ("database.py", "decompressed 2048 bytes"),
             ("events.py", "async squares 620"),
             ("denied.py", "denied 8 before"),
-            ("vm.c", "resize verified 210"),
-            ("priv.c", "checked 5 invalid spans"),
         ]:
             vm.run("run " + file, expected, file.replace(".", "-"))
         vm.run('python print("text"*5000)', "[output truncated]", "oversize-output")
         vm.run('c int main(void){ for(;;){} }', "Time limit reached", "busy-loop", 2, 50)
-        vm.run('cc int main(void){__asm__("ud2");return 0;}', "Program stopped", "trap", 3)
-        vm.run('js console.log("after traps",Math.trunc(Math.sqrt(741321)))',
-               "after traps 861", "after-traps")
+        execution(vm)
         vm.run('python print(52 / 0)', "ZeroDivisionError", "py-exception", 1)
         vm.run('js throw new TypeError("Bad input")', "TypeError: Bad input", "js-exception", 1)
         vm.run('cc int main(){return 27;}', "Exit status 27", "nonzero", 1)
@@ -117,11 +135,17 @@ if __name__=="__main__":
     parser.add_argument("--qemu", default="qemu-system-x86_64")
     parser.add_argument("--ovmf", type=Path, default=Path("/usr/share/OVMF"))
     parser.add_argument("--tools", type=Path, default=MEDIA/"Tools.disk")
-    parser.add_argument("--core", action="store_true", help="skip jobs that require Tools.disk")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--core", action="store_true", help="skip jobs that require Tools.disk")
+    mode.add_argument("--execution-on", type=Path, metavar="MEDIA",
+                      help="run only the memory and fault checks on a Studio or Developer media directory")
     parser.add_argument("--evidence", type=Path)
     a = parser.parse_args()
     with TemporaryDirectory() as tmp:
         out = (a.evidence or Path(tmp)).resolve()
         out.mkdir(parents=True, exist_ok=True)
-        cases(a.qemu, a.ovmf, out, Path(tmp), None if a.core else a.tools)
+        if a.execution_on:
+            execution_on(a.qemu, out, Path(tmp), a.execution_on)
+        else:
+            cases(a.qemu, a.ovmf, out, Path(tmp), None if a.core else a.tools)
     print(len(checks), "checks passed")

@@ -7,6 +7,7 @@
 #define RESERVE 1024U
 #define CACHE_BASE (DIRECT+0x100000000UL)
 #define BORROWED 0x200UL /* Read-only pack frame. Its owner is the volume cache. */
+#define CODE 0x800UL /* Software bit. Retain executable provenance across PROT_NONE. */
 _Static_assert(FRAMES%64==0,"frame bitmap size");
 static uint64_t freebits[FRAMES/64];
 static uint64_t frame_bit(uint64_t frame){return UINT64_C(1)<<(frame%64);}
@@ -156,14 +157,13 @@ int mapped(Task *t,uint64_t va,size_t size){
     }
     return 0;
 }
-static void flush(uint64_t va){ __asm__ volatile("invlpg (%0)"::"r"(va):"memory"); }
 int unmap_user(Task *t,uint64_t va,size_t size){
     if(!range(va,size) || va%PAGE)return 0;
     for(uint64_t p=va;p<va+size;p+=PAGE){
         uint64_t *e=leaf(t->root,p,0);
         if(e && *e) {
             if(!(*e&BORROWED))page_release(*e);
-            *e=0;flush(p);
+            *e=0;flush_page(p);
             if(t->resident)t->resident--;
         }
     }
@@ -171,14 +171,18 @@ int unmap_user(Task *t,uint64_t va,size_t size){
     return 1;
 }
 int protect_user(Task *t,uint64_t va,size_t size,uint64_t flags){
-    if(!range(va,size)||va%PAGE||((flags&WRITE)&&!(flags&NX)))return 0;
+    if(!range(va,size)||va%PAGE || (flags&~(OWNER|WRITE|NX)))return -22;
+    if((flags&WRITE)&&!(flags&NX))return -13;
+    /* Check every page before modifying any. A permission downgrade must
+       never turn code into writable memory, or allow data to become code. */
     size_t need=0;
     for(uint64_t p=va;p<va+size;p+=PAGE){
         uint64_t *e=leaf(t->root,p,0);
-        if(!e||!*e)return 0;
+        if(!e||!*e)return -12;
+        if((*e&CODE) ? (flags&WRITE) : !(flags&NX))return -13;
         if((flags&WRITE) && (*e&BORROWED))need++;
     }
-    if(need && need+RESERVE>=sys.free_pages)return 0;
+    if(need && need+RESERVE>=sys.free_pages)return -12;
     for(uint64_t p=va;p<va+size;p+=PAGE){
         uint64_t *e=leaf(t->root,p,0);
         /* MAP_PRIVATE: no writable alias may point back into a pack. */
@@ -187,10 +191,10 @@ int protect_user(Task *t,uint64_t va,size_t size,uint64_t flags){
             memcpy(physical(private),physical(*e&MASK),PAGE);
             *e=private;
         }
-        *e=(*e&(MASK|BORROWED|ANON))|flags|PRESENT;
-        flush(p);
+        *e=(*e&(MASK|BORROWED|ANON|CODE))|flags|PRESENT;
+        flush_page(p);
     }
-    return 1;
+    return 0;
 }
 int image_read(const Image *img,size_t off,void *dst,size_t len){
     if(off>img->size || len>img->size-off)return 0;
@@ -210,8 +214,12 @@ static uint64_t file_page(const Image *src,size_t off){
     return table(cache[p/HUGE])[(p/PAGE)%512]&MASK;
 }
 int map_user(Task *t,uint64_t va,size_t size,uint64_t flags,const Image *src,size_t offset,size_t length) {
-    if (!size || !range(va,size) || length>size || ((flags&WRITE)&&!(flags&NX)) ||
+    if (!size || !range(va,size) || length>size || (flags&~(OWNER|WRITE|NX|ANON)) ||
         (va<=t->guard_va && va+size>t->guard_va))return 0;
+    if(!(flags&NX)){
+        if((flags&(WRITE|ANON)) || !src || !length)return 0;
+        flags|=CODE;
+    }
     uint64_t end=va+size,start=DOWN(va),p=start;
     size_t pages=(UP(end)-start)/PAGE;
     if(src && src->bytes && !(flags&WRITE) && !src->read)pages-=length/PAGE;
@@ -297,7 +305,7 @@ long remap_user(Task *t,uint64_t addr,size_t old,size_t size,uint64_t options){
         uint64_t *a=leaf(t->root,addr+n,0),*b=leaf(t->root,dest+n,0);
         *b=*a;
         *a=0;
-        flush(addr+n);flush(dest+n);
+        flush_page(addr+n);flush_page(dest+n);
     }
     t->next_map=dest+size;
     return dest;
@@ -359,6 +367,48 @@ typedef struct PACKED {
     uint32_t type, flags;
     uint64_t offset, va, pa, filesz, memsz, align;
 } Segment;
+enum { MAX_SEGMENTS=64, PT_LOAD=1, PT_INTERP=3, PT_GNU_STACK=0x6474e551, PF_X=1, PF_W=2 };
+
+/* Snapshot and check the whole program table before allocating the first
+   page. Aster grants permissions per page, so two load segments cannot
+   share even part of a page. Check the unbiased ranges first. */
+static int inspect_elf(const Image *src, int hosted, Elf *elf, Segment *segments,
+                       uint64_t *alignment, uint64_t *low, uint64_t *high){
+    if(!image_read(src,0,elf,sizeof *elf) ||
+       memcmp(elf->ident,"\177ELF\2\1\1",7) || elf->machine!=62 || elf->version!=1 ||
+       (elf->type!=2 && (!hosted || elf->type!=3)) || elf->headsize!=sizeof *elf ||
+       elf->phsize!=sizeof(Segment) || !elf->count || elf->count>MAX_SEGMENTS ||
+       elf->phoff<sizeof *elf || !image_read(src,elf->phoff,segments,elf->count*sizeof(Segment)))
+        return 0;
+    *alignment=PAGE;
+    *low=USER_HI;
+    *high=0;
+    int valid_entry=0;
+    for(unsigned i=0;i<elf->count;i++){
+        const Segment *s=segments+i;
+        if(s->type==PT_INTERP || (s->type==PT_GNU_STACK && (s->flags&PF_X)))return 0;
+        if(s->type!=PT_LOAD)continue;
+        if(s->filesz>s->memsz)return 0;
+        if(!s->memsz)continue;
+        if(s->offset>src->size || s->filesz>src->size-s->offset ||
+           (s->align>1 && ((s->align&(s->align-1)) || s->offset%s->align!=s->va%s->align)) ||
+           (s->flags&PF_X && ((s->flags&PF_W) || !s->filesz)) ||
+           s->va>=USER_HI || s->memsz>USER_HI-s->va || s->offset%PAGE!=s->va%PAGE)
+            return 0;
+        uint64_t end=UP(s->va+s->memsz);
+        for(unsigned j=0;j<i;j++){
+            const Segment *prev=segments+j;
+            if(prev->type==PT_LOAD && prev->memsz && prev->va<end &&
+               s->va<UP(prev->va+prev->memsz))return 0;
+        }
+        if(s->va<*low)*low=s->va;
+        if(end>*high)*high=end;
+        if(s->align>*alignment)*alignment=s->align;
+        if((s->flags&PF_X) && elf->entry>=s->va && elf->entry-s->va<s->filesz)
+            valid_entry=1;
+    }
+    return valid_entry;
+}
 
 static int initial_stack(Task *t,const char *const *argv, uint64_t entry,
                          uint64_t phdr,unsigned count,uint64_t top) {
@@ -399,12 +449,10 @@ static int initial_stack(Task *t,const char *const *argv, uint64_t entry,
 }
 int load_image(Task *t,const Image *src,const char *const *argv) {
     Elf elf;
-    if(t->root || !image_read(src,0,&elf,sizeof elf) ||
-       memcmp(elf.ident,"\177ELF\2\1\1",7) || elf.machine!=62 || elf.version!=1 ||
-       (elf.type!=2 && (!argv || elf.type!=3)) || elf.headsize!=sizeof elf ||
-       elf.phsize!=sizeof(Segment) || !elf.count || elf.count>64 ||
-       elf.phoff>src->size || elf.count>(src->size-elf.phoff)/sizeof(Segment) ||
-       sys.free_pages<reserve(t)+8)return 0;
+    Segment segments[MAX_SEGMENTS];
+    uint64_t align,low,brk;
+    if(t->root || sys.free_pages<reserve(t)+8 ||
+       !inspect_elf(src,!!argv,&elf,segments,&align,&low,&brk))return 0;
     /* Diversify each address space independently of the bytes placed in
        AT_RANDOM. Without an entropy source this is only a timing salt.
        Fixed-address ELF images retain their link addresses. Align every
@@ -412,19 +460,14 @@ int load_image(Task *t,const Image *src,const char *const *argv) {
     uint64_t layout[2],bias=0;
     stack_seed(layout);
     if(elf.type==3){
-        uint64_t align=PAGE;
-        for(unsigned i=0;i<elf.count;i++){
-            Segment s;
-            if(!image_read(src,elf.phoff+i*sizeof s,&s,sizeof s))return 0;
-            if(s.type!=1 || !s.memsz)continue;
-            if(s.align>0x100000000UL || (s.align&(s.align-1)))return 0;
-            if(s.align>align)align=s.align;
-        }
+        if(align>0x100000000UL)return 0;
         bias=(0x100000000UL+(layout[0]&0x3fffff)*PAGE)&~(align-1);
     }
     uint64_t top=argv?USER_HI-0x100000-((layout[0]>>26)&0x3fffff)*PAGE:
                       LIMIT-((layout[0]>>26)&0x7ff)*PAGE;
     uint64_t stack=argv?2UL*1024*1024:32*PAGE;
+    brk+=bias;
+    if(low+bias<USER_LO || brk>top-stack-PAGE)return 0;
     t->guard_va=top-stack-PAGE;
     t->hosted=!!argv;
     t->resident=t->peak=0;
@@ -435,27 +478,16 @@ int load_image(Task *t,const Image *src,const char *const *argv) {
     table(l3)[0]=l2|7;
     table(l2)[0]=bootl2[0];
     table(l2)[1]=bootl2[1];
-    int valid=0;
-    uint64_t phdr=0,brk=0;
+    uint64_t phdr=0;
     for(unsigned i=0;i<elf.count;i++) {
-        Segment s;
-        if(!image_read(src,elf.phoff+i*sizeof s,&s,sizeof s) || s.type==3 ||
-           (s.type==0x6474e551 && (s.flags&1)))goto fail;
-        if(s.type!=1 || !s.memsz)continue;
-        if(s.offset>src->size || s.filesz>src->size-s.offset || s.filesz>s.memsz ||
-           (s.align>1 && ((s.align&(s.align-1)) || s.offset%s.align!=s.va%s.align)) ||
-           (s.flags&3)==3 || s.va>USER_HI-bias || s.va+bias<USER_LO ||
-           s.va+bias>=t->guard_va || s.memsz>t->guard_va-(s.va+bias) ||
-           (s.offset%PAGE)!=(s.va%PAGE))goto fail;
-        uint64_t perm=OWNER|(s.flags&2?WRITE:0)|(s.flags&1?0:NX);
+        Segment s=segments[i];
+        if(s.type!=PT_LOAD || !s.memsz)continue;
+        uint64_t perm=OWNER|(s.flags&PF_W?WRITE:0)|(s.flags&PF_X?0:NX);
         if(!map_user(t,s.va+bias,s.memsz,perm,src,s.offset,s.filesz))goto fail;
-        if((s.flags&1) && elf.entry>=s.va && elf.entry-s.va<s.filesz) valid=1;
         if(elf.phoff>=s.offset && elf.phoff+elf.count*sizeof s<=s.offset+s.filesz)
             phdr=s.va+bias+(elf.phoff-s.offset);
-        uint64_t end=UP(s.va+bias+s.memsz);
-        if(end>brk)brk=end;
     }
-    if(!valid || !map_user(t,top-stack,stack,OWNER|WRITE|NX,NULL,0,0))goto fail;
+    if(!map_user(t,top-stack,stack,OWNER|WRITE|NX,NULL,0,0))goto fail;
     Frame *r=(Frame*)(t->stack+KSTACK)-1;
     memset(r,0,sizeof *r);
     r->rip=elf.entry+bias;r->rsp=top-8;r->cs=35;r->ss=27;r->flags=0x202;
@@ -484,10 +516,10 @@ void load_elf(Task *t,const uint8_t *src,size_t len){
 static int audit_tree(uint64_t page,int level,int *code){
     uint64_t *a=table(page);
     for(int i=0;i<512;i++)if(a[i] && (a[i]&OWNER)){
-        if(level==1 && (a[i]&BORROWED) && (a[i]&WRITE))return 0;
+        if(level==1 && (a[i]&(CODE|BORROWED)) && (a[i]&WRITE))return 0;
         if(level>1) { if(!audit_tree(a[i],level-1,code))return 0; }
         else if(!(a[i]&NX)){
-            if(a[i]&WRITE)return 0;
+            if(!(a[i]&CODE) || (a[i]&(WRITE|ANON)))return 0;
             (*code)++;
         }
     }
@@ -526,7 +558,7 @@ void cache_release(size_t off,size_t len){
                 cache[p/HUGE]=0;
                 page_release(dir);
             }
-            flush(CACHE_BASE+p);
+            flush_page(CACHE_BASE+p);
         }
     }
 }
@@ -539,7 +571,7 @@ void *cache_map(size_t off,size_t len){
         if(*leaf){cache_release(off,p-off);return NULL;}
         *leaf=page_alloc()|3|NX;
         cache_used[p/HUGE]++;
-        flush(CACHE_BASE+p);
+        flush_page(CACHE_BASE+p);
     }
     return (void*)(CACHE_BASE+off);
 }

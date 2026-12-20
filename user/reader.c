@@ -1,13 +1,21 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* A bounded HTTP document viewer. The guest can reach only the QEMU lab
- * port; this is not a general TCP stack, public-web or TLS client. */
+/* Local documents, read-only media and an optional restricted QEMU link.
+ * The guest requests only fixed routes. HTTPS and HTML extraction for web
+ * pages run on the host. Remote content never enters the Home link parser. */
 #include "apps.h"
+#include "library.h"
 #include "webdoc.h"
 
-enum { HOME, MOVING, READ, BAD, LOCAL, PICK, LAB_DOC };
+enum { HOME, MOVING, READ, BAD, LOCAL, PICK, LAB_DOC, WEB, MEDIA };
+enum { WEB_INDEX=10, MEDIA_OPEN=11, WEB_OPEN=90, WEB_BACK=99 };
+/* Navigation targets are small integers, never arbitrary guest URL strings. */
+enum { WEB_MAX=8, URL_MAX=200 };
+static char addresses[WEB_MAX][URL_MAX+1];
+static unsigned address_count, back_stack[WEB_MAX], back_count;
+static uint64_t reconnect_at;
 enum { ARP=1,SYN,RESPONSE,DRAIN };
 enum { ACK=16, FIN=1 };
-#define CAP 4096
+#define CAP (12*1024 + 1024)
 static const uint8_t mac[]={0x52,0x54,0,0x41,0x53,0x54};
 static const uint8_t local[]={10,0,2,15}, remote[]={10,0,2,100};
 static const uint8_t slirp_router[]={0x52,0x55,10,0,2,2};
@@ -19,7 +27,7 @@ static uint32_t mine, theirs, request_seq, last_ack;
 static unsigned port, attempt;
 static char rsp[CAP+1], text_body[CAP+1], http_request[160];
 static char fault[70];
-static int scroll_row;
+static int scroll_row, scroll_limit;
 _Static_assert(WEB_NAME_MAX==MAX_NAME,"Reader names must match Home names");
 static WebDoc web,pending_web;
 static char active_name[MAX_NAME], previous[8][MAX_NAME];
@@ -80,6 +88,39 @@ static int eqi(const char *a,const char *b,unsigned n){
     }
     return 1;
 }
+/* Validate the catalog independently of the host. For a page, require the
+ * first line to match the chosen entry before exposing any of its text. */
+static int web_response(char *body) {
+    if(page==WEB_INDEX){
+        const char prefix[]="aster://web\n# Web pages\n";
+        if(!starts(body,prefix))return -1;
+        char *p=body+sizeof prefix-1;
+        unsigned count=0;
+        while(*p){
+            if(count>=WEB_MAX || *p!='1'+(int)count || !starts(p+1,". https://"))return -1;
+            p+=3;
+            unsigned n=0;
+            while(*p && *p!='\n'){
+                if(*p<'!' || *p>'~' || n>=URL_MAX)return -1;
+                addresses[count][n++]=*p++;
+            }
+            if(n<=8)return -1;
+            addresses[count++][n]=0;
+            if(*p)p++;
+        }
+        if(!count)return -1;
+        address_count=count;
+    }else{
+        unsigned slot=page-WEB_INDEX-1;
+        if(slot>=address_count || !starts(body,addresses[slot]))return -1;
+        if(body[strlen(addresses[slot])]!='\n')return -1;
+    }
+    char *p=body;
+    while(*p && *p!='\n')p++;
+    if(!*p || !p[1])return -1;
+    memmove(body,p+1,strlen(p+1)+1);
+    return 3;
+}
 /* Strict HTTP/1.x fixture: only bounded successful responses with identity
  * content. Only the fixed markup endpoint can supply inert HTML. */
 static int response(void){
@@ -103,7 +144,7 @@ static int response(void){
             for(;k<j;k++){
                 if(rsp[k]<'0'||rsp[k]>'9')return -1;
                 length=length*10+rsp[k]-'0';
-                if(length>CAP-1024)return -1;
+                if(length>(page>=WEB_INDEX?CAP-1024:3072))return -1;
             }
         }else if(j-i>=13 && eqi(rsp+i,"Content-Type:",13)){
             if(type)return -1;
@@ -131,7 +172,7 @@ static int response(void){
         unsigned c=(uint8_t)rsp[end+i];
         text_body[i]=c=='\n'?'\n':c>=32 && c<=126?c:' ';
     }
-    text_body[length]=0;return 1;
+    text_body[length]=0;return page>=WEB_INDEX?web_response(text_body):1;
 }
 static int fail(const char *msg){
     mode=BAD;phase=0;copy(fault,msg,sizeof fault);return 1;
@@ -175,16 +216,26 @@ static int on_packet(void){
     if(flags&FIN){theirs++;ack_pending=1;}
     if(phase==RESPONSE){
         int valid=response();
-        if(valid<0)return fail("Unsupported or malformed lab response.");
-        if(valid){mode=valid==2?LAB_DOC:READ;phase=DRAIN;scroll_row=0;return 1;}
+        if(valid<0)return fail(page>=WEB_INDEX?"Web pages unavailable. Launch with --web-page.":"Unsupported or malformed lab response.");
+        if(valid){
+            mode=valid==3?WEB:valid==2?LAB_DOC:READ;
+            phase=DRAIN;scroll_row=0;
+            /* QEMU's forwarded socket closes and reconnects between GETs. */
+            reconnect_at=system_info.ticks+HZ+HZ/5;
+            return 1;
+        }
         if(flags&FIN)return fail("Lab response ended before the document.");
     }
     return 0;
 }
 int reader_tick(void){
+    if(mode==MEDIA)return library_tick();
     if(!phase)return 0;
     uint64_t now=system_info.ticks;
-    if(now>=limit){phase=0;return mode==MOVING?fail("No lab response. Use the isolated QEMU launcher."):0;}
+    if(now>=limit){
+        phase=0;
+        return mode==MOVING?fail(page>=WEB_INDEX?"Web request timed out. Press R to retry.":"No lab response. Use the isolated QEMU launcher."):0;
+    }
     if(phase==ARP && now>=retry){if(arp_request())retry=now+HZ/2;}
     if(phase==SYN && now>=retry){if(wire(2,mine,0,0))retry=now+HZ/2;}
     if(phase==RESPONSE && now>=retry && last_ack!=request_seq+request_size){
@@ -241,7 +292,7 @@ static int show_document(const char *name,int push){
 }
 static void pick_local(void){
     if(mode==PICK)return;
-    picker_origin=mode==LOCAL||mode==READ||mode==LAB_DOC?mode:HOME;
+    picker_origin=mode==LOCAL||mode==READ||mode==LAB_DOC||mode==WEB?mode:HOME;
     phase=0;
     mode=PICK;
     local_name[0]=local_status[0]=0;
@@ -286,12 +337,61 @@ static void go_back(void){
     }
     if(show_document(previous[history_count-1],0))history_count--;
 }
-void reader_action(int dest){
-    if(!dest){phase=0;mode=HOME;scroll_row=0;history_count=0;show_links=0;local_status[0]=0;return;}
-    if(dest==4){pick_local();return;}
-    if(dest==5){
-        show_document("",1);return;
+static void load_route(unsigned route){
+    page=last_path=route;
+    history_count=show_links=scroll_row=0;
+    if(os(SYS_LAB_NET,LAB_LINK_STATE,0)<=0){
+        fail(page>=WEB_INDEX?"Offline. Launch with --web-page and an HTTPS URL.":"Offline. No opt-in lab network is attached.");
+        return;
     }
+    char path[12];
+    if(page>WEB_INDEX)fmt(path,sizeof path,"/web/%u",page-WEB_INDEX);
+    else copy(path,page==WEB_INDEX?"/web":page==9?"/markup":page==2?"/status":"/",sizeof path);
+    fmt(http_request,sizeof http_request,"GET %s HTTP/1.0\r\nHost: 10.0.2.100\r\nConnection: close\r\n\r\n",path);
+    request_size=strlen(http_request);
+    rsp_len=ack_pending=0;
+    port=49152U+(++attempt%12000U);mine=(uint32_t)system_info.ticks*65537U+attempt*17;
+    theirs=0;
+    limit=system_info.ticks+(page>=WEB_INDEX?16:7)*HZ;
+    retry=reconnect_at;mode=MOVING;phase=ARP;
+}
+static int web_mode(void){
+    return mode==WEB || ((mode==BAD || mode==MOVING) && page>=WEB_INDEX);
+}
+void reader_action(int dest){
+    if(!dest){
+        phase=0;mode=HOME;scroll_row=0;history_count=show_links=0;local_status[0]=0;
+        back_count=address_count=last_path=page=0;
+        return;
+    }
+    if(dest>=LIBRARY_FIRST){if(mode==MEDIA)library_action(dest);return;}
+    if(dest==MEDIA_OPEN){phase=0;mode=MEDIA;library_open();return;}
+    if(dest==WEB_INDEX){
+        if(mode==MOVING)return;
+        back_count=address_count=0;
+        load_route(WEB_INDEX);
+        return;
+    }
+    if(dest==WEB_BACK){
+        if(mode!=MOVING && web_mode() && back_count)load_route(back_stack[--back_count]);
+        return;
+    }
+    if(dest>=WEB_OPEN && dest<WEB_OPEN+WEB_MAX){
+        unsigned index=(unsigned)(dest-WEB_OPEN);
+        if(!web_mode() || mode==MOVING || index>=address_count)return;
+        unsigned route=WEB_INDEX+1+index;
+        if(route!=page){
+            if(back_count==WEB_MAX){
+                memmove(back_stack,back_stack+1,sizeof back_stack-sizeof back_stack[0]);
+                back_count--;
+            }
+            back_stack[back_count++]=page;
+        }
+        load_route(route);
+        return;
+    }
+    if(dest==4){pick_local();return;}
+    if(dest==5){show_document("",1);return;}
     if(dest==6){open_local();return;}
     if(dest==7){if(mode==LOCAL){show_links=!show_links;local_status[0]=0;}return;}
     if(dest==8){if(mode==LOCAL)go_back();return;}
@@ -305,18 +405,9 @@ void reader_action(int dest){
         if(mode==LOCAL && show_links && index<web.link_count)show_document(web.links[index],1);
         return;
     }
-    history_count=show_links=0;
-    if(dest==3)dest=last_path?last_path:1;
-    last_path=page=dest==9?9:dest==2?2:1;
-    if(os(SYS_LAB_NET,LAB_LINK_STATE,0)<=0){
-        fail("Offline. No opt-in lab network is attached.");return;
-    }
-    char path[12];copy(path,page==9?"/markup":page==2?"/status":"/",sizeof path);
-    fmt(http_request,sizeof http_request,"GET %s HTTP/1.0\r\nHost: 10.0.2.100\r\nConnection: close\r\n\r\n",path);
-    request_size=strlen(http_request);
-    scroll_row=rsp_len=ack_pending=0;
-    port=49152U+(++attempt%12000U);mine=(uint32_t)system_info.ticks*65537U+attempt*17;
-    theirs=0;limit=system_info.ticks+7*HZ;retry=0;mode=MOVING;phase=ARP;
+    if(mode==MOVING)return;
+    if(dest==3)load_route(last_path?last_path:1);
+    else if(dest==1 || dest==2 || dest==9)load_route(dest);
 }
 void reader_key(int key){
     if(mode==PICK){
@@ -340,6 +431,14 @@ void reader_key(int key){
         local_status[0]=0;
         return;
     }
+    if(key=='h'){reader_action(0);return;}
+    if(key=='w'){reader_action(WEB_INDEX);return;}
+    if(key=='m'){reader_action(MEDIA_OPEN);return;}
+    if(mode==MEDIA){library_key(key);return;}
+    if(web_mode()){
+        if(key>='1' && key<='8'){reader_action(WEB_OPEN+key-'1');return;}
+        if(key=='b'){reader_action(WEB_BACK);return;}
+    }
     if(mode==LOCAL){
         if(key==27 && show_links){reader_action(7);return;}
         if(key=='b'){reader_action(8);return;}
@@ -351,7 +450,7 @@ void reader_key(int key){
             return;
         }
     }
-    if(key==27 || key=='h')reader_action(0);
+    if(key==27)reader_action(0);
     else if(key=='o')reader_action(4);
     else if(key=='d')reader_action(5);
     else if(key=='1')reader_action(1);
@@ -359,44 +458,95 @@ void reader_key(int key){
     else if(key=='3')reader_action(9);
     else if(key=='r')reader_action(3);
     else if(key==K_UP || key==K_PGUP)scroll_row=max(0,scroll_row-(key==K_UP?1:8));
-    else if(key==K_DOWN || key==K_PGDN)scroll_row=min(80,scroll_row+(key==K_DOWN?1:8));
+    else if(key==K_DOWN || key==K_PGDN)scroll_row=min(scroll_limit,scroll_row+(key==K_DOWN?1:8));
+    else if(key==K_HOME)scroll_row=0;
+    else if(key==K_END)scroll_row=scroll_limit;
 }
-static void body_lines(Rect canvas,const char *p){
-    const int padding=mode==LOCAL||mode==LAB_DOC?web.padding:18;
+/* Word-wrap once for measurement, then draw the visible rows. This also
+ * clamps End and page-down after a resize or a change in document length. */
+static int rows(Rect canvas,const char *p,int paint){
+    int styled=mode==LOCAL||mode==LAB_DOC;
+    int padding=styled?(int)web.padding:18;
     int y=canvas.y+padding,x=canvas.x+padding,maxw=max(12,canvas.w-padding*2),index=0;
-
-    while(*p && y+18<canvas.y+canvas.h){
-        char row[148];int n=0,w=0,style=BODY;
+    int destination=-1, last=0, total=0;
+    /* A screen fits fewer than 40 rows. Keep only the visible tail. */
+    unsigned char heights[40];
+    while(*p && (!paint || y+18<canvas.y+canvas.h)){
+        char row[148];int n=0,w=0,style=BODY,space=-1;
         if(p[0]=='#' && p[1]==' '){p+=2;style=HEADING;}
-        while(*p && *p!='\n' && n<146){
-            int d=advance(style,*p);
+        if(mode==WEB && page==WEB_INDEX && *p>='1' && *p<='8' && starts(p+1,". https://"))
+            destination=*p-'1';
+        while(p[n] && p[n]!='\n' && n<146){
+            int d=advance(style,p[n]);
             if(w+d>maxw && n)break;
-            row[n++]=*p++;w+=d;
+            if(p[n]==' ')space=n;
+            w+=d;n++;
         }
-        if(*p=='\n')p++;
-        row[n]=0;
-        if(index++>=scroll_row){
-            Color ink=mode==LOCAL||mode==LAB_DOC?(style==HEADING?web.heading:web.ink):ui.ink;
+        if(p[n] && p[n]!='\n' && space>0 && p[n]!=' ')n=space;
+        memcpy(row,p,n);row[n]=0;p+=n;
+        while(*p==' ')p++;
+        int end=*p=='\n';
+        if(end)p++;
+        if(!paint){
+            heights[index%40]=style==HEADING?32:23;
+            total+=heights[index%40];
+            while(total>canvas.h-padding && last<index)total-=heights[last++%40];
+        }
+        if(index++>=scroll_row && paint){
+            Color ink=styled?(style==HEADING?web.heading:web.ink):ui.ink;
+            if(destination>=0){
+                Rect link_row=box(x-6,y-3,maxw+12,22);
+                if(hit(link_row,READER_PAGE,WEB_OPEN+destination))fill(link_row,ui.gentle);
+                ink=ui.accent;
+            }
             text(x,y,style,ink,row);y+=style==HEADING?32:23;
         }
+        if(end)destination=-1;
     }
+    return last;
+}
+static void body_lines(Rect canvas,const char *p){
+    scroll_limit=rows(canvas,p,0);
+    scroll_row=min(scroll_row,scroll_limit);
+    rows(canvas,p,1);
+}
+static int address_lines(int x,int y,int w,const char *s){
+    while(*s){
+        char line[URL_MAX+1];
+        int length=0,px=0;
+        while(s[length] && length<URL_MAX){
+            px+=advance(SMALL,s[length]);
+            if(length && px>w)break;
+            length++;
+        }
+        memcpy(line,s,length);line[length]=0;s+=length;
+        text(x,y,SMALL,ui.muted,line);
+        y+=18;
+    }
+    return y;
 }
 void reader_view(Rect r){
     int x=r.x+22,y=r.y+16,w=r.w-44;
+    int online=os(SYS_LAB_NET,LAB_LINK_STATE,0)>0;
     text(x,y,HEADING,ui.ink,"Aster Reader");
-    right(x+w,y+6,SMALL,ui.muted,os(SYS_LAB_NET,LAB_LINK_STATE,0)>0?"VM LAB LINK":"OFFLINE");
+    right(x+w,y+6,SMALL,ui.muted,mode==MEDIA?"LOCAL MEDIA":!online?"OFFLINE":web_mode()?"WEB VIA HOST":"VM LINK");
     button(box(x,y+34,62,30),"Start",READER_PAGE,0,mode==HOME);
     button(box(x+70,y+34,104,30),"Open HTML",READER_PAGE,4,mode==PICK||mode==LOCAL);
-    button(box(x+182,y+34,86,30),"Example",READER_PAGE,5,0);
+    button(box(x+182,y+34,64,30),"Web",READER_PAGE,WEB_INDEX,web_mode());
+    if(w>=324)button(box(x+254,y+34,70,30),"Media",READER_PAGE,MEDIA_OPEN,mode==MEDIA);
     if(mode==LOCAL){
-        if(w>=350)button(box(x+276,y+34,74,30),"Links",READER_PAGE,7,show_links);
-        if(w>=420)button(box(x+358,y+34,62,30),"Back",READER_PAGE,8,0);
-    }else{
-    if(w>=359)button(box(x+276,y+34,83,30),"Lab page",READER_PAGE,1,mode==READ&&page==1);
-    if(w>=430)button(box(x+367,y+34,63,30),"Status",READER_PAGE,2,mode==READ&&page==2);
-    if(w>=534)button(box(x+438,y+34,96,30),"Lab HTML",READER_PAGE,9,mode==LAB_DOC);
-    }
+        if(w>=406)button(box(x+332,y+34,74,30),"Links",READER_PAGE,7,show_links);
+        if(w>=476)button(box(x+414,y+34,62,30),"Back",READER_PAGE,8,0);
+    }else if(web_mode()){
+        if(w>=406)button(box(x+332,y+34,74,30),"Reload",READER_PAGE,3,0);
+        if(w>=476 && back_count)button(box(x+414,y+34,62,30),"Back",READER_PAGE,WEB_BACK,0);
+    }else if(w>=418 && mode!=MEDIA)
+        button(box(x+332,y+34,86,30),"Example",READER_PAGE,5,0);
     fill(box(x,y+76,w,1),ui.border);
+    if(mode==MEDIA){
+        library_view(box(x,y+88,w,r.h-112));
+        return;
+    }
     if(mode==PICK){
         text(x,y+91,BODY,ui.ink,"Open a local Home document");
         roundbox(box(x,y+120,w-79,33),5,ui.card,255);
@@ -427,11 +577,14 @@ void reader_view(Rect r){
         text(x,r.y+r.h-23,SMALL,ui.muted,"Up / Down Select   Enter Open   Esc Cancel");
         return;
     }
-    char location[55];
+    char location[URL_MAX+1];
     if(mode==LOCAL)fmt(location,sizeof location,"aster://home/%s",active_name[0]?active_name:"field-notes.html");
-    else copy(location,mode==HOME?"aster://start":page==9?"http://10.0.2.100/markup":page==2?"http://10.0.2.100/status":"http://10.0.2.100/",sizeof location);
-    text(x,y+85,SMALL,ui.muted,location);
-    Rect canvas=box(x,y+108,w,max(20,r.h-157));
+    else if(web_mode()){
+        const char *url=page>WEB_INDEX && page-WEB_INDEX<=address_count?addresses[page-WEB_INDEX-1]:"aster://web";
+        copy(location,url,sizeof location);
+    }else copy(location,mode==HOME?"aster://start":page==9?"http://10.0.2.100/markup":page==2?"http://10.0.2.100/status":"http://10.0.2.100/",sizeof location);
+    int top=address_lines(x,y+85,w,location)+5;
+    Rect canvas=box(x,top,w,max(20,r.y+r.h-top-33));
     fill(canvas,(mode==LOCAL&&!show_links)||mode==LAB_DOC?web.background:ui.card);
     if(mode==LOCAL && show_links){
         text(x+14,y+121,BOLD,ui.ink,"Local links");
@@ -443,12 +596,24 @@ void reader_view(Rect r){
             button(box(x+14,row,min(w-28,270),24),label,READER_PAGE,16+(int)i,0);
         }
     }else{
-    const char *content=mode==HOME?"# Read without distractions\nOpen a Home HTML file or choose Example.\n\nO Open HTML   D Example   H Start\n1 Lab page   2 Status   3 Lab HTML   R Reload":
-                        mode==LOCAL||mode==LAB_DOC?web.body:
-                        mode==MOVING?"# Requesting lab document\nWaiting for the private HTTP service.":mode==READ?text_body:fault;
-    body_lines(canvas,content);
+        const char *content=mode==HOME?"# Read without distractions\nO   Open a Home HTML file\nD   Read the example page\nW   Browse selected web pages via the host\nM   View pictures and play silent clips":
+                    mode==LOCAL||mode==LAB_DOC?web.body:
+                    mode==MOVING?(web_mode()?"# Loading web page\nWaiting for the host. Esc cancels.":"# Requesting lab document\nWaiting for the private HTTP service."):
+                    mode==READ||mode==WEB?text_body:fault;
+        body_lines(canvas,content);
     }
-    text(x,r.y+r.h-23,SMALL,ui.muted,mode==LOCAL?(local_status[0]?local_status:show_links?"1-8 Open link  /  Esc Close links  /  B Back":"L Links  /  B Back  /  R Reload  /  Offline"):
-         mode==LAB_DOC?"Private lab HTML  /  No active content":
-         mode==READ?"HTTP 200  /  Plain text  /  No public internet":"Offline documents  /  Private lab link is opt-in");
+    const char *hint="H Start   /   Arrows and Page Up or Down scroll";
+    if(mode==MOVING)hint="Esc cancels the request";
+    else if(mode==LOCAL)hint=local_status[0]?local_status:show_links?"1-8 Open link  /  Esc Close links  /  B Back":"L Links  /  B Back  /  R Reload  /  Offline";
+    else if(web_mode())hint="1-8 Open page    B Back    W Pages    R Reload    H Start";
+    else if(online && (mode==HOME || mode==LAB_DOC || mode==READ || mode==BAD)){
+        int row=r.y+r.h-29;
+        text(x,row+7,SMALL,ui.muted,"Private lab");
+        button(box(x+88,row,76,24),"1 Page",READER_PAGE,1,mode==READ&&page==1);
+        button(box(x+172,row,86,24),"2 Status",READER_PAGE,2,mode==READ&&page==2);
+        button(box(x+266,row,82,24),"3 HTML",READER_PAGE,9,mode==LAB_DOC);
+        return;
+    }
+    else if(mode==HOME)hint="Local documents and media work offline.";
+    text(x,r.y+r.h-23,SMALL,ui.muted,hint);
 }

@@ -11,10 +11,13 @@
 | Rust and C++ | VM-tested SDK binaries | Compile an SDK example on the build host, then run it on Aster. The guest compiler toolchains are not shipped. |
 | Storage and recovery | VM-tested on disposable disks | Home persistence and appearance reset were rechecked. The full draft-recovery matrix was run on 0.4.0. Home is not encrypted. |
 | Session lock | VM-tested | Optional passphrase for the current boot. F8 sets it and relocks after unlock; no persistent user accounts or disk encryption. |
-| Networking | Private lab only | The optional Reader fixture renders text and limited inert HTML from fixed local HTTP endpoints. It is off by default. |
+| [Execution policy](docs/EXECUTION.md) | Development branch | The loader checks the full ELF program table. Code stays non-writable and data stays non-executable. The guest reports a reason after a controlled program stop. |
+| [Signed applications](docs/APPS.md) | Development branch | Build with an owner public key. Inspect, sign, update or remove SDK apps on the host. Start a console or window app from the signed read-only disk. |
+| [Web pages](docs/WEB.md) | Host-assisted | Networking is off by default. The optional Reader link serves text from up to eight operator-selected HTTPS URLs or a separate private HTTP fixture. The host handles TLS. |
+| [Media library](docs/MEDIA.md) | Host-assisted | Import local files or trusted direct HTTPS files before boot. View pictures and play, pause and seek silent clips in the native guest. No streaming or automatic subresource fetches. |
 | Persistent sign-in, public browsing, production hardware support | Not supported | No persistent password accounts, public web/TLS stack, hardware-install certification or production security audit. |
 
-See [TESTED.txt](TESTED.txt) for exact profiles, commands and evidence. Build-time dependencies run on the host; Aster does not run a second OS to execute the guest applications.
+See [development checks](docs/VERIFICATION.md) for current evidence and [TESTED.txt](TESTED.txt) for the older 0.4.2 release. Build-time dependencies run on the host; Aster does not run a second OS to execute the guest applications.
 
 ## Measuring the frame allocator
 

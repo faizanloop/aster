@@ -14,6 +14,7 @@ import time
 
 import builds
 import home
+import media as media_library
 import secure
 from reader_lab import fixture
 
@@ -219,6 +220,18 @@ def launch_locked(args, tmp, reader_flags, locks):
         regular(iso)
         command += ["-boot", "order=d", "-drive",
                     "if=ide,index=2,media=cdrom,format=raw,readonly=on,file=" + escape(iso)]
+    programs = args.programs or media / "Programs.disk"
+    if args.library:
+        media_library.validate(args.library)
+        command += virtio(args.library, "library", True)
+        required.append("virtio: read-only media library")
+    if not args.no_programs and (args.programs or programs.exists()):
+        size = regular(programs)
+        with programs.open("rb") as stream:
+            if not 512 <= size <= 128 << 20 or size % 512 or stream.read(8) != b"ASTAPP01":
+                raise ValueError(f"Invalid application disk at {programs}")
+        command += virtio(programs, "programs", True)
+        required.append("apps: verified Ed25519 catalog")
     if not args.live:
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
         if state.is_symlink():
@@ -237,9 +250,6 @@ def launch_locked(args, tmp, reader_flags, locks):
         required += ["store: mounted generation", "builds: mounted generation"]
     else:
         print("Live mode. Files and changes are temporary.")
-    if not args.no_programs and (media / "Programs.disk").exists():
-        command += virtio(media / "Programs.disk", "programs", True)
-        required.append("apps: verified Ed25519 catalog")
     if not args.lite and (media / "Tools.disk").exists():
         command += virtio(media / "Tools.disk", "tools", True)
         required.append("virtio: checked read-only tools")
@@ -294,21 +304,37 @@ def main():
     p.add_argument("--ovmf", type=Path, default=os.getenv("OVMF_DIR"))
     p.add_argument("--live", action="store_true", help="skip writable disks")
     p.add_argument("--lite", action="store_true", help="omit Tools.disk, default to 192 MiB")
-    p.add_argument("--no-programs", action="store_true", help="skip the signed Programs.disk")
+    apps = p.add_mutually_exclusive_group()
+    apps.add_argument("--no-programs", action="store_true", help="skip the signed Programs.disk")
+    apps.add_argument("--programs", type=Path, help="attach a specific signed application disk")
+    library = p.add_mutually_exclusive_group()
+    library.add_argument("--library", type=Path, help="attach a read-only disk from tools/media.py")
+    library.add_argument("--web-media", action="append", default=[], metavar="HTTPS_URL",
+                         help="import a trusted direct HTTPS picture or clip at startup (repeat up to 8 times)")
     p.add_argument("--ram", type=int, help="guest memory in MiB (default 1024)")
     p.add_argument("--media", type=Path, default=MEDIA, help="boot image and disk template directory")
     p.add_argument("--state", type=Path, help="folder for Home.disk and Builds.disk (default media)")
     p.add_argument("--accel", choices=("auto", "tcg", "kvm"), default="auto")
     p.add_argument("--qemu", default=os.getenv("QEMU"))
-    p.add_argument("--reader-lab", action="store_true", help="enable only the private Reader HTTP fixture")
+    network = p.add_mutually_exclusive_group()
+    network.add_argument("--web-page", action="append", default=[], metavar="HTTPS_URL",
+                         help="enable host-assisted reading for this exact URL (repeat up to 8 times)")
+    network.add_argument("--reader-lab", action="store_true", help="enable only the private Reader HTTP fixture")
     p.add_argument("--serial", action="store_true", help="print Aster serial diagnostics")
     p.add_argument("--check", action="store_true",
                    help="boot headlessly with disposable state and check the serial log")
     args = p.parse_args()
     try:
         with TemporaryDirectory(prefix="aster12-") as tmp:
-            if args.reader_lab:
-                with fixture(qemu_program(args.qemu)) as flags:
+            if args.web_page:
+                from web_pages import WebPages
+                WebPages(args.web_page)  # Reject invalid options before fetching any media.
+            if args.web_media:
+                import web_media
+                print("Preparing temporary read-only media from selected URLs...", flush=True)
+                args.library = web_media.prepare(args.web_media, Path(tmp))
+            if args.reader_lab or args.web_page:
+                with fixture(qemu_program(args.qemu), web_pages=args.web_page) as flags:
                     return launch(args, Path(tmp), flags)
             return launch(args, Path(tmp))
     except (ValueError, OSError, subprocess.CalledProcessError) as e:

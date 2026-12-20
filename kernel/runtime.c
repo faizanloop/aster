@@ -82,16 +82,22 @@ static uint64_t perms(unsigned prot){
 }
 static long do_mmap(Task *t,uint64_t addr,size_t len,unsigned prot,unsigned flags,int fd,size_t off){
     if(!len || len>MAP_LIMIT || off%PAGE || (prot&~7U) || !(flags&3))return -22;
-    if((prot&6)==6)return -13;
+    if((prot&4) && ((prot&2) || (flags&32)))return -13;
     size_t n=UP(len);
     Image src={0};size_t bytes=0;
     if(!(flags&32)){
-        if(!fs_valid(fd))return -9;
-        if((fs_handle(fd)->mode&FT_MASK)!=FT_REG)return -19;
-        if((fs_handle(fd)->flags&3)==1)return -13;
+        Handle *file=fs_handle(fd);
+        if(!file)return -9;
+        if((file->mode&FT_MASK)!=FT_REG)return -19;
+        if((file->flags&3)==1)return -13;
         if((flags&1)&&(prot&2))return -13;
-        src=fs_image(fs_handle(fd));
+        src=fs_image(file);
         if(off<src.size)bytes=src.size-off>len?len:src.size-off;
+        /* Only the optional musl loader needs executable file mappings.
+           It loads Rust components from the pinned, read-only Tools pack.
+           Check before MAP_FIXED has a chance to replace existing pages. */
+        if((prot&4) && (!bytes || file->node || strcmp(tool_path(),"/bin/musl") ||
+                         !starts(file->path,"/rust/")))return -13;
     }
     if((flags&16) || (flags&0x100000)){
         if(addr%PAGE || addr<USER_LO || addr>=t->guard_va || n>t->guard_va-addr)return -22;
@@ -211,7 +217,7 @@ long runtime_call(Frame *r){
     case 10:
         if((c&6)==6)return -13;
         if((c&~7UL)||b>512UL*1024*1024)return -22;
-        return protect_user(t,a,b,perms(c))?0:-12;
+        return protect_user(tasks+RUNNER,a,b,perms(c));
     case 11:if(!b||b>512UL*1024*1024)return -22;return unmap_user(tasks+RUNNER,a,b)?0:-22;
     case 12:return do_brk(tasks+RUNNER,a);
     case 13:return set_signal(a,b,c);

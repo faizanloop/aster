@@ -9,7 +9,7 @@ The built-in Reader has an offline document path independent of the lab NIC. In 
 | CSS | Embedded `style` only. `body` supports `background`, `background-color`, `color`, and integer `padding` from 8 to 48 px. `h1` and `h2` set the heading color. Colors are six-digit hex. Rules are a limited subset, not full CSS cascade. |
 | Local navigation | Up to eight distinct links per page. Quoted bare Home filenames ending in `.html` only. No directories, fragments, encoded paths, or network URLs. |
 | Not loaded | Scripts, frames, external styles, fonts, images, forms, cookies, downloads and external links. JavaScript in the Terminal is a separate native-hosted runtime, not a Browser DOM engine. |
-| Networking | Optional private HTTP lab with separate text and inert HTML fixtures only. No arbitrary URL loading, DNS, TLS or public browsing. |
+| Networking | Local markup never loads network content. Separate modes offer the [private HTTP lab](NETWORK-LAB.md) and [host-assisted HTTPS reading](docs/WEB.md). |
 
 Appearance uses consistent spacing, familiar controls and matte fills. This follows Apple's emphasis on [clarity and visual hierarchy](https://developer.apple.com/design/human-interface-guidelines/design-principles/) and [alignment and grouping](https://developer.apple.com/design/human-interface-guidelines/layout), and Carbon's [spacing guidance](https://carbondesignsystem.com/designing/spacing/overview/). The Reader distinguishes content from controls rather than using gradients or simulated glass.
 

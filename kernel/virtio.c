@@ -17,14 +17,20 @@ typedef struct PACKED {uint32_t type,reserved;uint64_t sector;} Request;
 typedef struct {
     uint16_t io,size,seen;
     uint64_t sectors;
-    uint8_t q[8*PAGE] ALIGNED(PAGE);
-    uint8_t data[SECTORS*512] ALIGNED(512);
+    uint8_t *data;
     Request req;
     volatile uint8_t status;
+    uint8_t q[8*PAGE] ALIGNED(PAGE);
 } Disk;
-static Disk home,rng,volumes[2],builds;
+/* One buffer per device. Keep the entropy queue small to leave room in
+   the fixed boot reservation for the third read-only block device. */
+enum { READ_ONLY_DISKS=3, BLOCK_BYTES=SECTORS*512 };
+static Disk home,rng,volumes[READ_ONLY_DISKS],builds;
+static uint8_t entropy[PAGE] ALIGNED(PAGE);
+static uint8_t buffers[2+READ_ONLY_DISKS][BLOCK_BYTES] ALIGNED(PAGE);
+_Static_assert(LIBRARY_CHUNK+511 <= BLOCK_BYTES,"one unaligned media read");
 static int labelled_builds;
-static Disk *tools,*applications;
+static Disk *tools,*applications,*library;
 static inline void out32(uint16_t port,uint32_t v){__asm__ volatile("outl %0,%1"::"a"(v),"Nd"(port));}
 static inline uint32_t in32(uint16_t port){uint32_t v;__asm__ volatile("inl %1,%0":"=a"(v):"Nd"(port));return v;}
 static uint32_t cfg(unsigned busdev,unsigned reg){
@@ -74,7 +80,7 @@ static int submit(Disk *dev,unsigned type,uint64_t lba,unsigned count){
 int virtio_random(void *dst,size_t n){
     if(!rng.io)return 0;
     while(n){
-        unsigned want=n>4096?4096:n;
+        unsigned want=n>sizeof entropy?sizeof entropy:n;
         Descriptor *desc=(Descriptor*)rng.q;
         desc[0]=(Descriptor){(uintptr_t)rng.data,want,2,0};
         uint32_t got;
@@ -113,7 +119,10 @@ static void connect(unsigned fn) {
     if(is_rng)dev=&rng;
     else if(features&FEATURE_RO){
         if(!cap||cap>2097152)return;
-        dev=volumes[0].io?volumes+1:volumes;
+        unsigned slot=0;
+        while(slot<sizeof volumes/sizeof *volumes && volumes[slot].io)slot++;
+        if(slot==sizeof volumes/sizeof *volumes)return;
+        dev=&volumes[slot];
     }else if(cap==131072 && (features&FEATURE_FLUSH)){
         dev=&builds;
     }else{
@@ -125,6 +134,10 @@ static void connect(unsigned fn) {
     out16(base+14,0);
     uint16_t n=in16(base+12);
     if(n<4 || n>MAX_QUEUE || (n&(n-1)) || in32(base+8))return;
+    if(is_rng)dev->data=entropy;
+    else if(dev==&home)dev->data=buffers[0];
+    else if(dev==&builds)dev->data=buffers[1];
+    else dev->data=buffers[2+(dev-volumes)];
     dev->io=base;dev->sectors=cap;dev->size=n;
     out32(base+8,(uintptr_t)dev->q/PAGE);
     out8(base+18,7);
@@ -138,7 +151,10 @@ static void connect(unsigned fn) {
     }else if(submit(dev,0,0,1)){
         if(!tools && !memcmp(dev->data,"ASTERPK1",8))tools=dev;
         else if(!applications && !memcmp(dev->data,"ASTAPP01",8))applications=dev;
-        else {logline("virtio: ignoring unknown or duplicate volume");return;}
+        else if(!library && !memcmp(dev->data,"ASTMED01",8)){
+            library=dev;
+            logline("virtio: read-only media library");
+        }else {logline("virtio: ignoring unknown or duplicate volume");return;}
         lognum("virtio: read-only volume sectors ",cap);
     }
 }
@@ -155,13 +171,30 @@ static int read_bytes(Disk *d,size_t offset,void *dst,size_t n){
     if(offset>bytes(d) || n>bytes(d)-offset)return 0;
     while(n){
         size_t skip=offset%512;
-        size_t count=sizeof d->data-skip;
+        size_t count=BLOCK_BYTES-skip;
         if(count>n)count=n;
         if(!submit(d,0,offset/512,(count+skip+511)/512))return 0;
         memcpy(dst,d->data+skip,count);
         dst=(uint8_t*)dst+count;offset+=count;n-=count;
     }
     return 1;
+}
+/* Only the desktop can read this optional, separately labelled drive.
+   Media parsing stays in ring 3. Never expose a DMA buffer or other disks. */
+long library_call(uint64_t request,uint64_t dst){
+    if(current!=DESKTOP)return ERR_ACCESS;
+    uint64_t size=bytes(library);
+    if(!request && !dst)return size;
+    if(!size)return ERR_MISSING;
+    LibraryRead r;
+    if(!copy_from_user(&r,request,sizeof r))return ERR_POINTER;
+    if(!r.length || r.length>LIBRARY_CHUNK || r.offset>size || r.length>size-r.offset)
+        return ERR_SIZE;
+    if(!access_ok(dst,r.length,true))return ERR_POINTER;
+    unsigned skip=r.offset%512;
+    if(!submit(library,0,r.offset/512,(skip+r.length+511)/512))return ERR_DISK;
+    if(!copy_to_user(dst,library->data+skip,r.length))return ERR_POINTER;
+    return r.length;
 }
 uint64_t volume_bytes(void){return bytes(tools);}
 int volume_read(size_t offset,void *dst,size_t n){return read_bytes(tools,offset,dst,n);}

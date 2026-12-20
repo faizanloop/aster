@@ -1,5 +1,9 @@
 # Unreleased
 
+- Reader can display selected HTTPS pages through an opt-in host service. F1 finds **Web pages** and **Media library**. Images and short silent clips can come from a read-only local library or trusted direct HTTPS files imported before boot.
+- Workshop owner builds can run signed SDK apps from a separate disk. Inspect apps and requested permissions before signing. Install, update and uninstall operations write new disks for rollback.
+- Native program loading validates all ELF segments before mapping. Hosted memory permissions preserve the distinction between code and data. Program stops report the cause even when the output buffer is full.
+
 - Files can duplicate saved documents with Ctrl+D and undo the last eight deletions during a session. The offline Home tool lists available generations and restores one to a separate verified image.
 
 - Added launcher filters, result position, paging and Ctrl+K. Added a fourth host preview and a profile, firmware and mode selector for the QEMU quickstart.

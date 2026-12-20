@@ -62,8 +62,13 @@ enum syscall {
     SYS_BUILD_DELETE,
     SYS_LAB_NET,
     SYS_SESSION,
+    SYS_LIBRARY,
     SYS_COUNT
 };
+/* SYS_LIBRARY(0,0) returns the read-only volume size in bytes.
+   SYS_LIBRARY(&request,dst) reads one bounded span for the desktop. */
+#define LIBRARY_CHUNK (63U * 1024)
+typedef struct { uint32_t offset, length; } LibraryRead;
 #define SESSION_PASS_MAX 64
 #define SESSION_PASS_MIN 12
 enum { SESSION_STATUS, SESSION_ENROLL, SESSION_LOCK, SESSION_UNLOCK };

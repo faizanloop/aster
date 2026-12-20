@@ -60,6 +60,7 @@ enum Action {
     SAVE_COPY,
     STATUS_TAB,
     TOGGLE_DESKTOP,
+    READER_SHORTCUT,
     READER_PAGE,
     IGNORE
 };

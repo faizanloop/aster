@@ -329,16 +329,18 @@ static void submit(void) {
         nrows = 0;
         push_line("Aster Shell");
     } else if (starts(input, "open ")) {
-        const char *apps[] = {"welcome", "files",   "notes",   "terminal",
-                              "calc",    "monitor", "settings"};
+        static const char *const apps[APPS] = {
+            [WELCOME]="welcome", [FILES]="files", [NOTES]="notes", [TERM]="terminal",
+            [CALC]="calc", [MONITOR]="monitor", [SETTINGS]="settings", [READER]="reader"
+        };
         const char *target=!strcmp(input+5,"code")?"notes":input+5;
         int i=0;
-        while (i < APPS && strcmp(target,apps[i]))
+        while (i < APPS && (!apps[i] || strcmp(target,apps[i])))
             i++;
         if (i < APPS)
             launch(i);
         else
-            push_line("Use open files, code, terminal, calc, monitor or settings.");
+            push_line("Use open files, code, terminal, calc, monitor, settings or reader.");
     } else if (in_len) {
         int rc = os(SYS_MESSAGE, input, 0);
         if (rc < 0)
@@ -503,7 +505,7 @@ static void status_view(Rect b) {
     info_line(x, y + space * 2, w, "Process memory", "Separate page tables");
     info_line(x, y + space * 3, w, "System calls", "Restricted by program");
     info_line(x, y + space * 4, w, "Network",
-              os(SYS_LAB_NET,LAB_LINK_STATE,0)>0 ? "Lab link only" : "Offline");
+              os(SYS_LAB_NET,LAB_LINK_STATE,0)>0 ? "Restricted Reader link" : "Offline");
     info_line(x, y + space * 5, w, "Documents",
               system_info.store == STORED      ? "Home disk   /   Unencrypted"
               : system_info.store == READ_FAIL ? "Read only"

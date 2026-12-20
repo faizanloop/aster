@@ -1,6 +1,6 @@
-# Public web browser: not yet implemented
+# Toward a general web browser
 
-Today the native Reader opens local HTML documents and can render a small HTML document received from a fixed private HTTP fixture. It does not reach arbitrary sites. No Linux guest or host browser has been added as a substitute.
+The native Reader opens local HTML and a private HTTP fixture. The development branch also offers [selected HTTPS pages and media](docs/WEB.md). The host fetches the approved URLs and converts the data to inert text or frames. The guest displays the source URL for web pages, handles navigation by number and plays silent clips. It has no general socket API, DNS resolver, TLS client or active-content browser engine.
 
 A public-web release needs separate gates:
 

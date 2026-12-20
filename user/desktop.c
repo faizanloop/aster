@@ -167,6 +167,11 @@ void run_action(int code, int arg) {
         else
             launch(arg);
         break;
+    case READER_SHORTCUT:
+        launch(READER);
+        reader_action(0);
+        reader_key(arg);
+        break;
     case READER_PAGE:
         reader_action(arg);
         break;
@@ -487,7 +492,10 @@ static int matches(const char *name) {
     }
     return 0;
 }
-enum { PROGRAM_START=APPS+MAX_FILES+3, LOCAL_START=PROGRAM_START+PROGRAM_LIMIT };
+enum {
+    MEDIA_ACTION=APPS+MAX_FILES+3, WEB_ACTION,
+    PROGRAM_START, LOCAL_START=PROGRAM_START+PROGRAM_LIMIT
+};
 static int candidates(int *ids) {
     int n = 0;
     int apps = scope == SEARCH_ALL || scope == SEARCH_APPS;
@@ -506,6 +514,10 @@ static int candidates(int *ids) {
             ids[n++] = APPS + MAX_FILES;
         if (matches("Show desktop"))
             ids[n++] = APPS + MAX_FILES + 1;
+        if (matches("Media library") || matches("Photos images videos"))
+            ids[n++] = MEDIA_ACTION;
+        if (matches("Web pages"))
+            ids[n++] = WEB_ACTION;
     }
     if (!apps) return n;
     for(int i=0;i<installed_count;i++)
@@ -517,6 +529,8 @@ static int candidates(int *ids) {
 }
 static void choose(int id) {
     if(id>=PROGRAM_START)request(EXEC_APP,id-PROGRAM_START);
+    else if (id == MEDIA_ACTION || id == WEB_ACTION)
+        request(READER_SHORTCUT, id == MEDIA_ACTION ? 'm' : 'w');
     else if (id == APPS + MAX_FILES + 2)
         request(PY_EXAMPLE, 0);
     else if (id == APPS + MAX_FILES)
@@ -569,14 +583,15 @@ static void launcher(void) {
         int external=id>=PROGRAM_START;
         int action = id >= APPS + MAX_FILES;
         int example = id == APPS + MAX_FILES + 2;
-        int a = external ? TERM : example ? TERM : action ? SETTINGS : file ? NOTES : id;
+        int reader = id == MEDIA_ACTION || id == WEB_ACTION;
+        int a = reader ? READER : external ? TERM : example ? TERM : action ? SETTINGS : file ? NOTES : id;
         Rect row = box(x + 16, yy, w - 32, 41);
         int over = hit(row,
-                       external ? EXEC_APP : example  ? PY_EXAMPLE
+                       reader ? READER_SHORTCUT : external ? EXEC_APP : example  ? PY_EXAMPLE
                        : action ? (id == APPS + MAX_FILES ? STATUS_TAB : TOGGLE_DESKTOP)
                        : file   ? LOAD_DOC
                                 : LAUNCH,
-                       external ? id-PROGRAM_START : action ? 1
+                       reader ? (id == MEDIA_ACTION ? 'm' : 'w') : external ? id-PROGRAM_START : action ? 1
                        : file ? id - APPS
                               : id);
         if (selected == i || over)
@@ -584,7 +599,8 @@ static void launcher(void) {
         if (selected == i)
             roundbox(box(x + 17, yy + 10, 3, 21), 1, ui.accent, 255);
         icon(a, x + 31, yy + 7, 27);
-        const char *title = id>=LOCAL_START?local_apps[id-LOCAL_START].name:external ? installed[id-PROGRAM_START].title : example  ? "Python example"
+        const char *title = reader ? (id == MEDIA_ACTION ? "Media library" : "Web pages") :
+                            id>=LOCAL_START?local_apps[id-LOCAL_START].name:external ? installed[id-PROGRAM_START].title : example  ? "Python example"
                             : action ? (id == APPS + MAX_FILES ? "System status" : "Show desktop")
                             : file   ? directory[id - APPS].name
                                      : titles[a];
@@ -595,6 +611,8 @@ static void launcher(void) {
         char hotkey[24];
         if(id>=LOCAL_START)copy(hotkey,"Local build",sizeof hotkey);
         else if(external)copy(hotkey,installed[id-PROGRAM_START].capabilities?"Signed window":"Signed console",sizeof hotkey);
+        else if (reader)
+            copy(hotkey, "Reader", sizeof hotkey);
         else if (example)
             copy(hotkey, "Ctrl + Shift + N", sizeof hotkey);
         else if (file)

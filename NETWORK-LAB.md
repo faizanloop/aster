@@ -2,6 +2,8 @@
 
 Normal VM boots are offline. The optional Reader lab is a private HTTP document fixture, not a public network or general-purpose browser.
 
+To display text from selected HTTPS addresses, use [web mode](docs/WEB.md) instead. The two options are mutually exclusive and neither allows arbitrary guest networking.
+
 ## Run the fixture
 
 ```sh

@@ -9,7 +9,7 @@ BASE = -Iinclude -m64 -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-s
 KFLAGS = $(BASE) -mgeneral-regs-only -fstack-protector-strong -mstack-protector-guard=global $(KEXTRA)
 LFLAGS = -nostdlib -z max-page-size=4096 -z noexecstack
 K = build/session.o build/uaccess.o build/channels.o build/builds.o build/window.o build/applications.o build/check-signature.o build/threads.o build/virtio.o build/netlab.o build/runner.o build/runtime.o build/sandbox.o build/pack.o build/digest.o build/entry.o build/arch.o build/main.o build/memory.o build/input.o build/store.o build/journal.o build/services.o build/kernel-common.o build/programs.o
-D = build/desktop.o build/apps.o build/workbench.o build/project.o build/syntax.o build/draw.o build/scenery.o build/reader.o build/webdoc.o build/font.o build/common.o
+D = build/desktop.o build/apps.o build/workbench.o build/project.o build/syntax.o build/draw.o build/scenery.o build/reader.o build/library.o build/webdoc.o build/font.o build/common.o
 PROGRAMS = build/desktop.elf build/shell.elf build/worker.elf build/probe.elf build/calculator.elf build/editor.elf
 QEMU ?= qemu-system-x86_64
 

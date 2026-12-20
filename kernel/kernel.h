@@ -44,6 +44,9 @@ static inline uint16_t in16(uint16_t port) {
 static inline void cr3(uint64_t root) {
     __asm__ volatile("mov %0,%%cr3" ::"r"(root) : "memory");
 }
+static inline void flush_page(uint64_t va) {
+    __asm__ volatile("invlpg (%0)" ::"r"(va) : "memory");
+}
 
 typedef struct {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8, rdi, rsi, rbp, rdx, rcx, rbx, rax;
@@ -100,7 +103,7 @@ void spawn(int);
 int64_t service_call(unsigned, uint64_t, uint64_t);
 int service_pending(int);
 void script_finish(uint64_t, int);
-void service_fault(int);
+void service_fault(int, const char *);
 int safe_save(uint64_t,uint64_t);
 int fileop(int,uint64_t,uint64_t);
 int preferences(int, int);
@@ -171,6 +174,7 @@ void script_output(const char *,size_t);
 int script_output_full(void);
 void script_result(int);
 void block_init(void);
+long library_call(uint64_t,uint64_t);
 void lab_init(void);
 int lab_call(uint64_t action,uint64_t buffer);
 unsigned home_sectors(void);

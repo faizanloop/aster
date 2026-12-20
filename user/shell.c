@@ -115,19 +115,44 @@ static void execute(const char *cmd,char *args){
     }
     while(!os(SYS_SCRIPT_OUT,reply,0))wait_ticks(1);
 }
-static void appinfo(const char *id){
+static char lower_ascii(char c){
+    return c>='A' && c<='Z'?c+'a'-'A':c;
+}
+static int contains(const char *s,const char *term){
+    for(;*s;s++){
+        int i=0;
+        while(term[i] && lower_ascii(s[i])==lower_ascii(term[i]))i++;
+        if(!term[i])return 1;
+    }
+    return 0;
+}
+static void signed_apps(const char *term,int details){
     static ProgramInfo entries[PROGRAM_LIMIT];
     int n=os(SYS_PROGRAMS,entries,0);
+    if(n<0){say("Cannot read the signed catalog.");return;}
+    if(!n){say("No signed apps available. Check the owner key and Programs disk.");return;}
+    int found=0;
     for(int i=0;i<n;i++){
         const ProgramInfo *item=entries+i;
-        if(strcmp(item->name,id))continue;
-        say("%s   %s\n%s\n%s   /   %s\n%s",item->title,item->version,item->summary,
-            item->abi==3?"Hosted ELF":item->abi==1?"Native v1":"Native v2",
-            item->capabilities?"Window and focused input":"Console only",
-            "Signed catalog. File is checked again at launch.");
-        return;
+        if(details){
+            if(strcmp(item->name,term))continue;
+            say("%s   %s\n%s\n%s   /   %s\n%s\nRun with exec %s",item->title,item->version,item->summary,
+                item->abi==3?"Hosted ELF":item->abi==1?"Native v1":"Native v2",
+                item->capabilities?"Window and focused input":"Console only",
+                "Signed catalog. File is checked again at launch.",item->name);
+            return;
+        }
+        if(!contains(item->name,term) && !contains(item->title,term) &&
+           !contains(item->summary,term))continue;
+        int len=strlen(reply);
+        if(found++==12){
+            copy(reply+len,"\nMore matches. Try a longer search.",sizeof reply-len);
+            break;
+        }
+        fmt(reply+len,sizeof reply-len,"%s%s   %s   %s",len?"\n":"",item->name,
+            item->capabilities?"Window":"Console",item->title);
     }
-    say("Use appinfo NAME for a signed app listed by apps.");
+    if(!found)say("No matching signed app. Try apps TEXT or appinfo NAME.");
 }
 static void run(void) {
     char *args = line, *cmd = word(&args);
@@ -138,8 +163,8 @@ static void run(void) {
     if (!strcmp(cmd, "help")) {
         say("about time uptime mem ps clear echo TEXT\n"
             "ls  cat FILE  write FILE TEXT  append FILE TEXT  rm FILE\n"
-            "open files|code|calc|monitor|settings   probe   bench   result\n"
-            "dev   tools   project   apps   appinfo NAME   exec NAME ARGS\n"
+            "open files|code|calc|monitor|settings|reader   probe   bench   result\n"
+            "dev   tools   project   apps [TEXT]   appinfo NAME   exec NAME ARGS\n"
             "builds   build NAME FILE   start NAME ARGS   rebuild NAME FILE\n"
             "preview FILE   start --window NAME   graphics   debug FILE.py\n"
             "run FILE   Ctrl+N to edit   Ctrl+Enter to run a draft\n"
@@ -194,7 +219,7 @@ static void run(void) {
         int rc=os(SYS_BUILD_DELETE,name,0);
         if(rc<0)say("%s",describe(rc));else say("Removed local build %s",name);
     } else if (!strcmp(cmd,"appinfo")){
-        appinfo(args);
+        signed_apps(args,1);
     } else if (!strcmp(cmd, "devcheck")) {
         /* Exercise process setup, IPC and reclamation with the smallest
          * example. Run with an otherwise idle desktop for a stable baseline. */
@@ -221,7 +246,7 @@ static void run(void) {
             "run NAME   .py .mpy .js .mjs .jsx .ts .tsx .c .cpp .rs .java\n"
             "Inline code   py3  py  js  react  ts  tsx  cc  gcc  cpp  rs  java\n"
             "Examples    py3 print(7**3)     js console.log(7**3)\n"
-            "apps    List programs        exec NAME ARGS    Start one\n"
+            "apps TEXT   Find signed apps     exec NAME ARGS   Start one\n"
             "tools   Report compiler, storage and security status");
     } else if (!strcmp(cmd, "app")) {
         char *what = word(&args);
@@ -242,7 +267,8 @@ static void run(void) {
         while (!os(SYS_SCRIPT_OUT, reply, 0))
             wait_ticks(1);
     } else if (!strcmp(cmd,"apps")){
-        os(SYS_APP_LIST,reply,0);
+        if(*args)signed_apps(args,0);
+        else os(SYS_APP_LIST,reply,0);
     } else if (kind_for(cmd)>=0){
         execute(cmd,args);
     } else if (!strcmp(cmd, "about") || !strcmp(cmd, "uname")) {

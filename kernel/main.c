@@ -121,7 +121,7 @@ static int present(uint64_t pixels, uint64_t rect) {
     (ALLOW(SYS_INFO) | ALLOW(SYS_WAIT) | ALLOW(SYS_LIST) | ALLOW(SYS_READ) | ALLOW(SYS_WRITE) |    \
      ALLOW(SYS_UNLINK) | ALLOW(SYS_MESSAGE) | ALLOW(SYS_RECEIVE))
 static const uint64_t grants[NTASK] = {
-    [DESKTOP] = ALLOW(SYS_SESSION) | ALLOW(SYS_LAB_NET) | ALLOW(SYS_BUILD_LIST) | ALLOW(SYS_JOURNAL) | ALLOW(SYS_RUN_PROJECT) | ALLOW(SYS_WINDOW_FETCH) | ALLOW(SYS_WINDOW_FORWARD) | ALLOW(SYS_PROGRAMS) | ALLOW(SYS_RUN_STATUS) | ALLOW(SYS_RUN_INPUT) | ALLOW(SYS_SCRIPT_STOP) | ALLOW(SYS_APP_LIST) | (INTERACTIVE & ~ALLOW(SYS_WRITE)) | ALLOW(SYS_SAFE_SAVE) | ALLOW(SYS_NOTE_START) |
+    [DESKTOP] = ALLOW(SYS_LIBRARY) | ALLOW(SYS_SESSION) | ALLOW(SYS_LAB_NET) | ALLOW(SYS_BUILD_LIST) | ALLOW(SYS_JOURNAL) | ALLOW(SYS_RUN_PROJECT) | ALLOW(SYS_WINDOW_FETCH) | ALLOW(SYS_WINDOW_FORWARD) | ALLOW(SYS_PROGRAMS) | ALLOW(SYS_RUN_STATUS) | ALLOW(SYS_RUN_INPUT) | ALLOW(SYS_SCRIPT_STOP) | ALLOW(SYS_APP_LIST) | (INTERACTIVE & ~ALLOW(SYS_WRITE)) | ALLOW(SYS_SAFE_SAVE) | ALLOW(SYS_NOTE_START) |
                 ALLOW(SYS_NOTE_END) | ALLOW(SYS_NOTE_SEND) | ALLOW(SYS_NOTE_POP) |
                 ALLOW(SYS_SCRIPT_RUN) | ALLOW(SYS_SCRIPT_OUT) | ALLOW(SYS_POLL) | ALLOW(SYS_BLIT) |
                 ALLOW(SYS_THEME) | ALLOW(SYS_POWER) | ALLOW(SYS_READY) | ALLOW(SYS_RENAME) |
@@ -179,6 +179,7 @@ static int64_t call(Frame *r) {
     uint64_t a = r->rdi, b = r->rsi;
     switch (r->rax) {
     case SYS_SESSION:return session_call(a,b);
+    case SYS_LIBRARY:return library_call(a,b);
     case SYS_LAB_NET:return lab_call(a,b);
     case SYS_APP_PAINT:case SYS_APP_EVENT:case SYS_WINDOW_FETCH:case SYS_WINDOW_FORWARD:
         return window_call(r->rax,a,b);
@@ -307,6 +308,19 @@ static int64_t call(Frame *r) {
         return ERR_ACCESS;
     }
 }
+static const char *fault_reason(const Frame *r, uint64_t address) {
+    switch (r->vec) {
+    case 0: return "integer division error";
+    case 6: return "invalid instruction";
+    case 13: return "protection fault";
+    case 14:
+        if (DOWN(address)==tasks[runner_id(current)?RUNNER:current].guard_va)
+            return "stack limit reached";
+        if (r->err & 16) return "invalid code address";
+        return r->err & 2 ? "invalid memory write" : "invalid memory read";
+    default: return "processor exception";
+    }
+}
 Frame *interrupt(Frame *r) {
     int user = (r->cs & 3) == 3;
     /* An untrusted stack pointer must never make the supervisor IRET
@@ -317,7 +331,7 @@ Frame *interrupt(Frame *r) {
             out8(0x20,0x20);
         }
         logline("runtime: rejected invalid return address");
-        service_fault(current);
+        service_fault(current, "invalid return address");
         return schedule(r);
     }
     if (r->vec < 32) {
@@ -325,9 +339,10 @@ Frame *interrupt(Frame *r) {
         __asm__ volatile("mov %%cr2,%0" : "=r"(cr2));
         if (user && (runner_id(current) || current == EDITOR)) {
             char desc[144];
-            fmt(desc,sizeof desc,"user trap %l err %x ip %x addr %x / %s",r->vec,r->err,r->rip,cr2,names[current]);
+            const char *reason=fault_reason(r,cr2);
+            fmt(desc,sizeof desc,"user trap %l / %s / %s",r->vec,names[current],reason);
             logline(desc);
-            service_fault(current);
+            service_fault(current,reason);
         } else if (user && current == PROBE && r->vec == 14 && (r->err & 7) == 5 &&
                    cr2 == 0x100000) {
             sys.fault_tests++;
@@ -423,7 +438,7 @@ Frame *interrupt(Frame *r) {
             if (current == RUNNER)
                 script_finish(r->rdi, !!r->rsi);
             if (current == EDITOR)
-                service_fault(current);
+                service_fault(current,NULL);
             if (current == WORKER) {
                 sys.result = (int)r->rdi;
                 lognum("worker: primes below 1000000 = ", r->rdi);

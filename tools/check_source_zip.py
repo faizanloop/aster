@@ -9,7 +9,7 @@ import sys
 from zipfile import BadZipFile, ZipFile
 
 ROOT = "Aster12"
-DIRECTORIES = {"boot", "include", "kernel", "ports", "sdk", "tests", "tools", "user", "examples", "site"}
+DIRECTORIES = {"docs", "boot", "include", "kernel", "ports", "sdk", "tests", "tools", "user", "examples", "site"}
 SUFFIXES = {".S", ".c", ".h", ".cpp", ".java", ".js", ".json", ".jsx", ".mjs",
             ".ld", ".mak", ".py", ".rs", ".sh", ".ts", ".tsx", ".html", ".md", ".txt", ".cmd", ".css", ".svg"}
 SPECIAL = {".github/ISSUE_TEMPLATE/boot-report.md", "LICENSE", "Makefile", ".clang-format", ".gitattributes", ".gitignore",
