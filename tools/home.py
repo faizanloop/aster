@@ -6,6 +6,8 @@ Run after shutting down the guest. This tool never edits an existing image.
 """
 import argparse
 import hashlib
+import os
+import tempfile
 import re
 import struct
 from dataclasses import dataclass
@@ -196,6 +198,49 @@ def load(path):
     return view
 
 
+def history(path):
+    """Read both banks from one offline snapshot, newest first."""
+    if path.is_symlink() or not path.is_file() or path.stat().st_size not in (V1, V2):
+        raise ValueError("expected a regular 1 MiB or 8 MiB image")
+    raw = path.read_bytes()
+    newest, warnings = inspect(raw)
+    for message in warnings:
+        print(message)
+    valid_banks = []
+    for bank in (0, 1):
+        try:
+            item = snapshot(raw, newest.version, bank)
+        except ValueError:
+            continue  # inspect already reported this bank
+        if item:
+            valid_banks.append(item)
+    return sorted(valid_banks, key=lambda item: item.generation, reverse=True)
+
+
+def restore_generation(source, generation, destination):
+    """Rebuild saved documents into a new v2 disk, preserving the input."""
+    matches = [item for item in history(source) if item.generation == generation]
+    if len(matches) != 1:
+        raise ValueError("expected exactly one valid snapshot for the requested generation")
+    selected = matches[0]
+    payload = build(selected.files, selected.scene, selected.dark)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        temp = Path(tmp) / "snapshot.disk"
+        with temp.open("xb") as out:
+            out.write(payload)
+            out.flush()
+            os.fsync(out.fileno())
+        restored, warnings = inspect(temp.read_bytes())
+        if warnings or (restored.files, restored.scene, restored.dark) != (
+                selected.files, selected.scene, selected.dark):
+            raise ValueError("restored snapshot did not verify")
+        if os.name == "nt":
+            os.rename(temp, destination)
+        else:
+            os.link(temp, destination)
+    return len(selected.files)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     actions = ap.add_subparsers(dest="action", required=True)
@@ -211,7 +256,32 @@ def main():
     recovery = actions.add_parser("recover", help="extract valid opted-in draft copies separately")
     recovery.add_argument("image", type=Path)
     recovery.add_argument("folder", type=Path)
+    versions = actions.add_parser("history", help="compare retained saved generations offline")
+    versions.add_argument("image", type=Path)
+    restore = actions.add_parser("restore", help="restore saved documents and appearance to a new v2 image")
+    restore.add_argument("image", type=Path)
+    restore.add_argument("generation", type=int)
+    restore.add_argument("destination", type=Path)
     opts = ap.parse_args()
+    if opts.action == "history":
+        entries = history(opts.image)
+        if not entries:
+            print("No saved generations")
+        for item in entries:
+            print(f"Bank {item.bank}   generation {item.generation}   {len(item.files)} documents")
+        if len(entries) == 2:
+            current, older = entries
+            print(f"Changes from generation {older.generation} to {current.generation}")
+            for name in sorted(current.files.keys() | older.files.keys()):
+                if current.files.get(name) != older.files.get(name):
+                    status = ("added" if name not in older.files else
+                              "deleted" if name not in current.files else "modified")
+                    print(status, name)
+        return
+    if opts.action == "restore":
+        count = restore_generation(opts.image, opts.generation, opts.destination)
+        print(f"Verified {count} saved documents in new Home v2 disk. Drafts excluded.")
+        return
     if opts.action=="recover":
         if (not opts.image.is_file() or opts.image.is_symlink() or opts.image.stat().st_size!=V2):
             raise ValueError("expected a regular 8 MiB image")

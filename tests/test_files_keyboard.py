@@ -38,6 +38,8 @@ int main(void) {
 
     files_key(K_HOME, 0);
     CHECK(choice == 0 && first_file == 0);
+    files_key('d', CONTROL);
+    CHECK(action == DUPLICATE_FILE && argument == 0);
     files_key('r', CONTROL);
     CHECK(action == RENAME_DOC && argument == 0);
     files_key(K_DEL, 0);

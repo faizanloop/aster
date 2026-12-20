@@ -39,6 +39,7 @@ enum Action {
     EXEC_APP,
     WINDOW_CLICK,
     RESTORE_FILE,
+    DUPLICATE_FILE,
     JOURNAL_TOGGLE,
     RECOVERY_DISCARD,
     SWITCH_TAB,
@@ -101,7 +102,7 @@ int recovery_tick(void);
 void recovery_toggle(int);
 void run_notes(void);
 extern int first_file,choice;
-extern char removed_name[MAX_NAME];
+extern int undo_count;
 void workspace_tabs(Rect);
 void workspace_key(int,int);
 void workspace_view(Rect);

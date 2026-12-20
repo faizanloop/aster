@@ -33,6 +33,18 @@ def main():
         home.write_bytes(build(payloads))
         opts["home"] = home
         with Guest(args.qemu, args.output.resolve(), "files-keyboard", **opts) as vm:
+            vm.key("ctrl-k")
+            vm.key("tab")
+            vm.key("tab")
+            vm.expect("files-scope", "Files   /   1 of 12", color=MUTED, font=2)
+            vm.key("end")
+            vm.expect("files-end", "Files   /   12 of 12", color=MUTED, font=2)
+            vm.type_text("page09")
+            vm.expect("files-narrow", "Files   /   1 of 1", color=MUTED, font=2)
+            vm.key("ctrl-u")
+            vm.key("tab")
+            vm.expect("actions-scope", "Actions   /   1 of 3", color=MUTED, font=2)
+            vm.key("esc")
             vm.key("f2")
             vm.expect("keyboard-hint", "Arrows to select a file", color=MUTED, font=0)
             vm.key("ret")
@@ -59,12 +71,26 @@ def main():
             vm.expect("delete-target", "Delete this file?", color=INK, font=4)
             vm.expect("correct-delete-name", "page00.txt", color=MUTED, font=1)
             vm.key("esc")
+            # Duplicate twice without replacing the first copy.
+            for generation in (3, 4):
+                vm.key("ctrl-d")
+                vm.wait_for(f"store: committed generation {generation}")
+            for generation in range(5, 13):
+                vm.key("home")
+                vm.key("delete")
+                vm.key("ret")
+                vm.wait_for(f"store: committed generation {generation}")
+            for generation in range(13, 21):
+                vm.key("ctrl-z")
+                vm.wait_for(f"store: committed generation {generation}")
             vm.poweroff()
         saved, issues = inspect(home.read_bytes())
         expected = dict(payloads)
         expected["last.txt"] = expected.pop("page11.txt")
+        expected["page00-1.txt"] = expected["page00.txt"]
+        expected["page00-2.txt"] = expected["page00.txt"]
         assert not issues and saved.files == expected, "Wrong file changed on disk"
-    print("PASS: Files focus, no implicit open, case-insensitive filename jump, last-page rename, and cancel delete")
+    print("PASS: Files focus, no implicit open, case-insensitive filename jump, last-page rename, cancel delete, duplicate twice and undo eight deletions")
 
 
 if __name__ == "__main__":

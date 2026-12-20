@@ -15,6 +15,9 @@ static const char *months[] = {"",        "January",  "February", "March",  "Apr
 static int order[APPS], visible, menu, cal, drag = -1, grab_x, grab_y, buttons;
 static int deferred, detail, selected;
 static char query[24];
+enum { SEARCH_ALL, SEARCH_APPS, SEARCH_FILES, SEARCH_ACTIONS, SEARCH_COUNT };
+static int scope;
+static const char *scope_names[] = {"All", "Apps", "Files", "Actions"};
 static int saved_order[APPS], saved_count;
 static int snap_preview, refresh = 1;
 enum { FREE, MAXIMIZED, LEFT_HALF, RIGHT_HALF };
@@ -118,13 +121,14 @@ void launch(int app) {
 static void show_menu(void) {
     rescan();
     menu = !menu;
+    scope = SEARCH_ALL;
     cal = 0;
     selected = 0;
     query[0] = 0;
     refresh = 1;
 }
 void request(int code, int arg) {
-    if (code == LOAD_DOC || code == REMOVE_DOC || code == RENAME_DOC) {
+    if (code == LOAD_DOC || code == REMOVE_DOC || code == RENAME_DOC || code == DUPLICATE_FILE) {
         if (arg < 0 || arg >= files_count)
             return;
         copy(pending_name, directory[arg].name, MAX_NAME);
@@ -235,6 +239,7 @@ void run_action(int code, int arg) {
     case GO_ERROR:
     case ADD_TAB:
     case SWITCH_TAB:
+    case DUPLICATE_FILE:
     case RESTORE_FILE:
     case PY_EXAMPLE:
     case LOAD_DOC:
@@ -485,13 +490,16 @@ static int matches(const char *name) {
 enum { PROGRAM_START=APPS+MAX_FILES+3, LOCAL_START=PROGRAM_START+PROGRAM_LIMIT };
 static int candidates(int *ids) {
     int n = 0;
-    for (int i = 0; i < APPS; i++)
+    int apps = scope == SEARCH_ALL || scope == SEARCH_APPS;
+    for (int i = 0; apps && i < APPS; i++)
         if (matches(titles[i]) || (i==NOTES && (matches("Notes") || matches("Aster Code editor"))))
             ids[n++] = i;
-    if (query[0]) {
+    if (scope == SEARCH_FILES || (scope == SEARCH_ALL && query[0])) {
         for (int i = 0; i < files_count; i++)
             if (matches(directory[i].name))
                 ids[n++] = APPS + i;
+    }
+    if (scope == SEARCH_ACTIONS || (scope == SEARCH_ALL && query[0])) {
         if (matches("Python example"))
             ids[n++] = APPS + MAX_FILES + 2;
         if (matches("System status"))
@@ -499,6 +507,7 @@ static int candidates(int *ids) {
         if (matches("Show desktop"))
             ids[n++] = APPS + MAX_FILES + 1;
     }
+    if (!apps) return n;
     for(int i=0;i<installed_count;i++)
         if(!query[0] || matches(installed[i].name) || matches(installed[i].title))
             ids[n++]=PROGRAM_START+i;
@@ -537,7 +546,9 @@ static void launcher(void) {
     while (*q && width(BODY, q) > w - 154)
         q++;
     text(x + 65, y + 35, BODY, query[0] ? ui.ink : ui.muted,
-         query[0] ? q : "Find apps, files and actions");
+         query[0] ? q : scope == SEARCH_FILES ? "Search Home files" :
+         scope == SEARCH_ACTIONS ? "Search actions" : scope == SEARCH_APPS ?
+         "Search applications" : "Find apps, files and actions");
     int qwidth = query[0] ? width(BODY, q) : 0;
     fill(box(x + 62 + qwidth + (qwidth ? 4 : 0), y + 31, 2, 20), ui.accent);
     keycap(x + w - 30, y + 29, "Esc");
@@ -545,10 +556,8 @@ static void launcher(void) {
         selected = 0;
     int first = clamp(selected - 6, 0, max(0, n - 7));
     char count[50];
-    if (query[0])
-        fmt(count, sizeof count, n == 1 ? "1 match" : "%d matches", n);
-    else
-        copy(count, "Applications", sizeof count);
+    fmt(count, sizeof count, "%s   /   %d of %d", scope_names[scope], n ? selected+1 : 0, n);
+    right(x+w-28, y+83, SMALL, ui.muted, "Tab   Change filter");
     text(x + 27, y + 83, BOLD, ui.muted, count);
     if (!n) {
         centered(W / 2, y + 140, HEADING, ui.ink, "No matches");
@@ -593,11 +602,11 @@ static void launcher(void) {
         else
             fmt(hotkey, sizeof hotkey, "F%d",
                 action ? (id == APPS + MAX_FILES ? 11 : 9) : (a ? a + 1 : 8));
-        if(!external && !example && !action && !file && a==READER)copy(hotkey,"Open",sizeof hotkey);
+        if(!external && !example && !action && !file && (a==READER || a==WELCOME))copy(hotkey,"Open",sizeof hotkey);
         right(x + w - 31, yy + 15, SMALL, ui.muted, hotkey);
     }
     row_line(x + 22, y + h - 45, w - 44);
-    text(x + 27, y + h - 27, SMALL, ui.muted, "Enter to open");
+    text(x + 27, y + h - 27, SMALL, ui.muted, "Enter   Open      Ctrl+U   Clear");
     Rect b = box(x + w - 176, y + h - 40, 158, 34);
     if (hit(b, TOGGLE_DESKTOP, 0))
         roundbox(b, 9, ui.hover, 255);
@@ -891,6 +900,11 @@ static void keys(int k, int mods) {
         request(POWER, 0);
         return;
     }
+    if ((mods & CONTROL) && !(mods & ALT) && (k == 'k' || k == 'K')) {
+        menu = 0;
+        show_menu();
+        return;
+    }
     if (k == K_F1 || k == K_MENU) {
         show_menu();
         return;
@@ -911,6 +925,23 @@ static void keys(int k, int mods) {
         }
         if (n && (k == K_UP || k == K_DOWN)) {
             selected = (selected + n + (k == K_DOWN ? 1 : -1)) % n;
+            return;
+        }
+        if (k == 9) {
+            scope = (scope + ((mods & SHIFT) ? SEARCH_COUNT-1 : 1)) % SEARCH_COUNT;
+            selected = 0;
+            return;
+        }
+        if (n && (k == K_HOME || k == K_END || k == K_PGUP || k == K_PGDN)) {
+            selected = k == K_HOME ? 0 : k == K_END ? n-1 :
+                       clamp(selected + (k == K_PGUP ? -7 : 7), 0, n-1);
+            return;
+        }
+        if (mods & (CONTROL | ALT)) {
+            if ((mods & CONTROL) && (k == 'u' || k == 'U')) {
+                query[0] = 0;
+                selected = 0;
+            }
             return;
         }
         int i = strlen(query);

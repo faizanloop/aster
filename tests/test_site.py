@@ -94,7 +94,7 @@ class StaticSite(unittest.TestCase):
                     self.assertIn(path[1:],page.ids)
                 elif not path.startswith("https:"):
                     self.assertTrue((out/path.split("#")[0]).exists(),path)
-        for n in range(3):
+        for n in range(4):
             data=(out/"assets"/f"scene-{n}.png").read_bytes()
             self.assertEqual(int.from_bytes(data[16:20],"big"),1280)
             self.assertEqual(int.from_bytes(data[20:24],"big"),720)
